@@ -20,12 +20,13 @@ export interface VaultStats {
   seasons: number;
   stickers: number;
   originalCover: boolean;
-  synced: boolean;
+  /** The vault is in iCloud Drive, or backed up there. */
+  safe: boolean;
 }
 
 const body = (t: string) => t.replace(/^---\n[\s\S]*?\n---\n?/, "");
 
-export function vaultStats(index: IndexedNote[], notebooks: Notebook[], books: Book[], synced: boolean): VaultStats {
+export function vaultStats(index: IndexedNote[], notebooks: Notebook[], books: Book[], safe: boolean): VaultStats {
   let words = 0;
   let links = 0;
   let crossLinks = 0;
@@ -58,7 +59,7 @@ export function vaultStats(index: IndexedNote[], notebooks: Notebook[], books: B
     prev = t;
   }
   const originalCover = notebooks.some((n) => /\.svg$|^lib:/.test(n.meta.cover ?? ""));
-  return { notes: index.length, notebooks: notebooks.length, words, links, crossLinks, streak, seasons: seasons.size, stickers, originalCover, synced };
+  return { notes: index.length, notebooks: notebooks.length, words, links, crossLinks, streak, seasons: seasons.size, stickers, originalCover, safe };
 }
 
 export interface Badge {
@@ -166,8 +167,8 @@ export const BADGES: Badge[] = [
     },
   },
   {
-    id: "base-camp", name: "Base Camp", how: "Sync with GitHub for the first time.",
-    earned: (s) => s.synced,
+    id: "base-camp", name: "Base Camp", how: "Keep your vault in iCloud Drive, or back it up there.",
+    earned: (s) => s.safe,
     patch: {
       shape: "hex", ground: "#3f5b45", border: "#efe6d2", thread: "#efe6d2",
       icon: `<path d="M60 52 L84 90 H36 Z"/><path d="M60 68 L68 90 H52 Z" fill="#3f5b45"/><path d="M60 46 V26 M50 36 L60 26 L70 36" fill="none" stroke="#efe6d2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,

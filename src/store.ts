@@ -1,9 +1,6 @@
 // Storage abstraction (ADR-001 consequences): the desktop app talks to the
-// Rust vault over Tauri IPC; the web build (the companion, `vite build
-// --mode web`) reads and commits the vault repo through the companion's
-// Worker (webstore.ts); a plain `vite dev` gets an in-memory preview.
+// Rust vault over Tauri IPC; a plain `vite dev` gets an in-memory preview.
 import { invoke } from "@tauri-apps/api/core";
-import { webStore } from "./webstore.ts";
 
 export type Paper = "graph" | "ruled" | "dot" | "blank";
 
@@ -15,18 +12,7 @@ export interface NotebookMeta {
   paper: Paper;
   started: string;
   stickers: unknown[];
-  /** Notes sync with this repo (`owner/name`) instead of the vault repo. */
-  repo?: string;
-  repo_branch?: string;
-  repo_path?: string;
   [extra: string]: unknown;
-}
-
-/** Where a notebook's notes sync, when not with the vault repo. */
-export interface RepoLink {
-  repo: string;
-  branch: string;
-  path: string;
 }
 
 export interface Notebook {
@@ -58,7 +44,7 @@ export interface SearchHit {
 }
 
 export interface VaultStore {
-  readonly kind: "tauri" | "memory" | "web";
+  readonly kind: "tauri" | "memory";
   getVault(): Promise<string | null>;
   pickVault(): Promise<string | null>;
   listNotebooks(): Promise<Notebook[]>;
@@ -73,9 +59,6 @@ export interface VaultStore {
   trashNote(notebook: string, file: string): Promise<void>;
   /** Move a notebook folder to `<vault>/.trash/`. */
   trashNotebook(id: string): Promise<void>;
-  /** Link a notebook to its own repo (null: back to the vault repo). With
-   *  dryRun, only previews; otherwise saves the link and syncs it. */
-  linkNotebookRepo(id: string, link: RepoLink | null, dryRun: boolean): Promise<SyncReport>;
   /** Every note's text, for the link index. */
   allNotes(): Promise<NoteText[]>;
   /** Merit badges earned: id → date (`<vault>/badges.yml`). */
@@ -93,48 +76,17 @@ export interface VaultStore {
   listLibrary(): Promise<string[]>;
   readLibrary(name: string): Promise<string | null>;
   saveToLibrary(notebook: string, name: string): Promise<string>;
-  /** GitHub sync + iCloud mirror (desktop only). */
-  getSync(): Promise<SyncInfo>;
-  setSync(settings: SyncSettings, mirror: boolean): Promise<void>;
-  setToken(token: string): Promise<void>;
-  syncNow(dryRun: boolean): Promise<SyncReport>;
-  /** Does the vault repo in these settings exist yet (and who's signed in)? */
-  checkVaultRepo(settings: SyncSettings): Promise<{ exists: boolean; login: string }>;
-  /** Create the vault repo, private with a README; returns its branch. */
-  createVaultRepo(settings: SyncSettings): Promise<string>;
+  /** The iCloud backup (desktop only). */
+  getBackup(): Promise<BackupInfo>;
+  setBackup(mirror: boolean): Promise<void>;
   mirrorNow(): Promise<{ dest: string; copied: number; trashed: number } | null>;
 }
 
-export interface SyncSettings {
-  enabled: boolean;
-  repo: string;
-  branch: string;
-  token_source: "gh" | "keychain";
-}
-
-export interface SyncInfo {
-  settings: SyncSettings;
+export interface BackupInfo {
+  /** Keep a copy in iCloud Drive/Cairn Backup. */
   mirror: boolean;
-  gh_available: boolean;
-  keychain_has_token: boolean;
   vault_in_icloud: boolean;
   icloud_available: boolean;
-  last_sync: string | null;
-}
-
-export interface SyncReport {
-  dry_run: boolean;
-  first_link: boolean;
-  pushed: string[];
-  pulled: string[];
-  deleted_remote: string[];
-  deleted_local: string[];
-  conflicts: string[];
-  skipped: string[];
-  /** Notebooks whose own-repo sync failed: "Title: reason". */
-  errors?: string[];
-  head: string;
-  at: string;
 }
 
 const tauriStore: VaultStore = {
@@ -156,7 +108,6 @@ const tauriStore: VaultStore = {
   createNote: (notebook, title) => invoke("create_note", { notebook, title }),
   trashNote: (notebook, file) => invoke("trash_note", { notebook, file }),
   trashNotebook: (id) => invoke("trash_notebook", { id }),
-  linkNotebookRepo: (id, link, dryRun) => invoke("link_notebook_repo", { id, link, dryRun }),
   allNotes: () => invoke("all_notes"),
   listStickers: () => invoke("list_stickers"),
   readBadges: () => invoke("read_badges"),
@@ -167,12 +118,8 @@ const tauriStore: VaultStore = {
   listLibrary: () => invoke("list_library"),
   readLibrary: (name) => invoke("read_library", { name }),
   saveToLibrary: (notebook, name) => invoke("save_to_library", { notebook, name }),
-  getSync: () => invoke("get_sync"),
-  setSync: (settings, mirror) => invoke("set_sync", { settings, mirror }),
-  setToken: (token) => invoke("set_token", { token }),
-  syncNow: (dryRun) => invoke("sync_now", { dryRun }),
-  checkVaultRepo: (settings) => invoke("check_vault_repo", { settings }),
-  createVaultRepo: (settings) => invoke("create_vault_repo", { settings }),
+  getBackup: () => invoke("get_backup"),
+  setBackup: (mirror) => invoke("set_backup", { mirror }),
   mirrorNow: () => invoke("mirror_now"),
 };
 
@@ -320,19 +267,6 @@ function memoryStore(): VaultStore {
     async search(query) {
       return previewSearch(query, await this.allNotes());
     },
-    async linkNotebookRepo(id, link, dryRun) {
-      // The preview can't reach GitHub: pretend the repo has two docs.
-      const files = [...book(id).keys()].map((f) => `notebooks/${id}/${f}`);
-      const report: SyncReport = {
-        dry_run: dryRun, first_link: true, pushed: files, pulled: link ? [`notebooks/${id}/README.md`, `notebooks/${id}/setup.md`] : [],
-        deleted_remote: [], deleted_local: [], conflicts: [], skipped: [], head: "", at: new Date().toISOString(),
-      };
-      if (!dryRun) {
-        const meta = books.get(id)!;
-        books.set(id, { ...meta, repo: link?.repo ?? "", repo_branch: link?.branch ?? "", repo_path: link?.path ?? "" });
-      }
-      return report;
-    },
     async trashNotebook(id) {
       if (!books.delete(id)) throw new Error(`No notebook ${id}`);
       notes.delete(id);
@@ -356,26 +290,13 @@ function memoryStore(): VaultStore {
       library.set(slug, svg);
       return slug;
     },
-    getSync: async () => ({
-      settings: { enabled: false, repo: "", branch: "main", token_source: "gh" },
-      mirror: false, gh_available: false, keychain_has_token: false,
-      vault_in_icloud: false, icloud_available: false, last_sync: null,
-    }),
-    setSync: async () => {},
-    setToken: async () => {},
-    checkVaultRepo: async () => ({ exists: false, login: "you" }),
-    createVaultRepo: async () => {
-      throw new Error("Creating a repo runs in the desktop app.");
-    },
-    syncNow: async () => {
-      throw new Error("Sync runs in the desktop app.");
-    },
+    getBackup: async () => ({ mirror: false, vault_in_icloud: false, icloud_available: false }),
+    setBackup: async () => {},
     mirrorNow: async () => null,
   };
 }
 
-export const store: VaultStore =
-  "__TAURI_INTERNALS__" in window ? tauriStore : import.meta.env?.MODE === "web" ? webStore() : memoryStore();
+export const store: VaultStore = "__TAURI_INTERNALS__" in window ? tauriStore : memoryStore();
 
 // Browser preview only: a plain scan standing in for the app's FTS5 index,
 // with the same rules (every word, last one a prefix, title matches first).

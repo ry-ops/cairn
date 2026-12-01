@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CairnMark, CoverDefs } from "./components/Cover";
-import { NotebookMenu, NotebookTools, type SyncLook, SortableCovers, TrashNotebookSheet, VaultCard } from "./components/ShelfParts";
-import { RepoSheet } from "./components/RepoSheet";
+import { type BackupLook, NotebookMenu, NotebookTools, SortableCovers, TrashNotebookSheet, VaultCard } from "./components/ShelfParts";
+import { NewNotebook } from "./components/NewNotebook";
 import { NotebookGrid } from "./components/NotebookGrid";
 import { CoverChoice, CoverPicker } from "./components/CoverPicker";
 import { DeskBook } from "./components/DeskBook";
-import { SyncSheet } from "./components/SyncSheet";
+import { BackupSheet } from "./components/BackupSheet";
+import { type UpdateInfo, UpdateSheet, checkForUpdate, skipped } from "./components/UpdateSheet";
 import { Art, resolveArt } from "./cover-presets";
-import { EDITIONS, edition } from "./covers";
+import { edition } from "./covers";
 import { Editor, EditorHandle } from "./editor/Editor";
 import type { FocusMode } from "./editor/focus";
 import { FONTS, font as fontById } from "./fonts";
 import { getKey, setKey } from "./frontmatter";
 import type { LinkHost } from "./editor/wikilinks";
 import { Book, IndexedNote, WikiLink, backlinks, findBook, indexNote, linkText, resolve } from "./links";
-import { NoteMeta, Notebook, NotebookMeta, Paper, SyncInfo, SyncReport, noteTitle, store } from "./store";
-import { WEB_CHANGED } from "./webstore";
+import { BackupInfo, NoteMeta, Notebook, NotebookMeta, Paper, noteTitle, store } from "./store";
 import { Backlinks } from "./components/Backlinks";
 import { SearchPalette } from "./components/SearchPalette";
 import { PageStickers, pageGeometry } from "./components/PageStickers";
@@ -28,10 +28,6 @@ import "./App.css";
 const PAPERS: Paper[] = ["graph", "ruled", "dot", "blank"];
 const FOCUS_CYCLE: FocusMode[] = ["off", "sentence", "paragraph"];
 const SAVE_DELAY_MS = 500;
-const WEB = store.kind === "web";
-// A quiet moment after typing. The web build commits sooner: a tab can close.
-const SYNC_AFTER_SAVE_MS = WEB ? 4_000 : 20_000;
-const SYNC_EVERY_MS = 5 * 60_000; // pick up changes from elsewhere
 const PHONE = "(max-width: 640px)";
 const MIRROR_AFTER_SAVE_MS = 10_000;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -65,14 +61,6 @@ function fmtDate(file: string): string {
   if (!m) return "";
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function ago(iso: string): string {
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
 }
 
 const isPaper = (p: string | null): p is Paper => !!p && (PAPERS as string[]).includes(p);
@@ -115,12 +103,8 @@ export default function App() {
   const [picker, setPicker] = useState(false);
   const [bookMenu, setBookMenu] = useState(false);
   const [trashBook, setTrashBook] = useState<Notebook | null>(null);
-  const [repoBook, setRepoBook] = useState<Notebook | null>(null);
-  const [syncInfo, setSyncInfo] = useState<SyncInfo | null>(null);
-  const [syncState, setSyncState] = useState<"idle" | "syncing" | "error">("idle");
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const [showSync, setShowSync] = useState(false);
-  const syncTimer = useRef<number | undefined>(undefined);
+  const [backup, setBackup] = useState<BackupInfo | null>(null);
+  const [showBackup, setShowBackup] = useState(false);
   const mirrorTimer = useRef<number | undefined>(undefined);
   const afterSave = useRef<() => void>(() => {});
   const [bookId, setBookId] = useState<string | null>(() => loadPref("book", null));
@@ -144,7 +128,7 @@ export default function App() {
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
-  // A phone (the web companion): one pane at a time, shelf → notes → page.
+  // A narrow window: one pane at a time, shelf → notes → page.
   const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
   useEffect(() => {
     const mq = window.matchMedia(PHONE);
@@ -153,6 +137,8 @@ export default function App() {
     return () => mq.removeEventListener("change", on);
   }, []);
   const [pane, setPane] = useState<"shelf" | "notes" | "page">("notes");
+  // Updates (desktop): undefined = no sheet; null = "you're up to date".
+  const [update, setUpdate] = useState<UpdateInfo | null | undefined>(undefined);
   const [bookMode, setBookMode] = useState(false);
   const bookModeRef = useRef(false);
   bookModeRef.current = bookMode;
@@ -245,87 +231,40 @@ export default function App() {
     [fail],
   );
 
-  // ---- sync ----
-  const loadSync = useCallback(async () => {
-    const info = await store.getSync().catch(() => null);
-    setSyncInfo(info);
-    return info;
+  // ---- backup ----
+  const loadBackup = useCallback(async () => {
+    setBackup(await store.getBackup().catch(() => null));
   }, []);
+  const backupLook: BackupLook = backup?.vault_in_icloud
+    ? "icloud"
+    : backup?.mirror && backup.icloud_available
+      ? "backup"
+      : "local";
 
-  const linked = !!syncInfo?.settings.enabled && !!syncInfo.last_sync;
-
-  const onSynced = useCallback(
-    async (r: SyncReport) => {
-      // A notebook's own repo can fail while the vault synced fine.
-      const errs = r.errors ?? [];
-      setSyncState(errs.length ? "error" : "idle");
-      setSyncError(errs.length ? `Couldn't sync ${errs.join("; ")}` : null);
-      await loadSync();
-      if (r.pulled.length || r.deleted_local.length || r.conflicts.length) {
-        await refreshBooks();
-        const nb = bookIdRef.current;
-        if (nb) setNotes(await store.listNotes(nb).catch(() => []));
-        // Reload the open note if it changed elsewhere and there are no unsaved edits.
-        const open = nb && fileRef.current ? `notebooks/${nb}/${fileRef.current}` : null;
-        if (open && r.pulled.includes(open) && !pending.current) {
-          setText(await store.readNote(nb!, fileRef.current!));
-          setReloadKey((k) => k + 1);
-        }
-      }
-    },
-    [loadSync, refreshBooks],
-  );
-
-  const syncQuietly = useCallback(async () => {
-    if (!linked || syncState === "syncing") return;
-    setSyncState("syncing");
-    try {
-      await flush();
-      onSynced(await store.syncNow(false));
-    } catch (e) {
-      setSyncState("error");
-      setSyncError(String(e));
-    }
-  }, [linked, syncState, flush, onSynced]);
-
-  // After each save: sync after a quiet moment, and refresh the iCloud copy.
+  // After each save: refresh the iCloud copy after a quiet moment.
   afterSave.current = () => {
-    if (linked) {
-      window.clearTimeout(syncTimer.current);
-      syncTimer.current = window.setTimeout(() => void syncQuietly(), SYNC_AFTER_SAVE_MS);
-    }
-    if (syncInfo?.mirror && !syncInfo.vault_in_icloud) {
+    if (backup?.mirror && !backup.vault_in_icloud) {
       window.clearTimeout(mirrorTimer.current);
       mirrorTimer.current = window.setTimeout(() => void store.mirrorNow().catch(() => {}), MIRROR_AFTER_SAVE_MS);
     }
   };
 
-  // The web build: any change (a cover, the shelf, a sticker) syncs soon,
-  // not only note saves.
+  // A quiet update check a moment after launch: the sheet only appears for
+  // a newer version you haven't put off.
   useEffect(() => {
-    if (!WEB) return;
-    const on = () => afterSave.current?.();
-    window.addEventListener(WEB_CHANGED, on);
-    return () => window.removeEventListener(WEB_CHANGED, on);
+    if (!IN_TAURI) return;
+    const t = window.setTimeout(() => {
+      checkForUpdate()
+        .then((u) => u && !skipped(u.version) && setUpdate(u))
+        .catch(() => {}); // offline, or no release yet: try next launch
+    }, 4000);
+    return () => window.clearTimeout(t);
   }, []);
 
-  // On open, every few minutes, and when the window is hidden.
   useEffect(() => {
     if (!vault) return;
-    void loadSync();
-  }, [vault, loadSync]);
-  useEffect(() => {
-    if (!linked) return;
-    void syncQuietly();
-    const every = window.setInterval(() => void syncQuietly(), SYNC_EVERY_MS);
-    const onHide = () => document.visibilityState === "hidden" && void syncQuietly();
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      window.clearInterval(every);
-      document.removeEventListener("visibilitychange", onHide);
-    };
-    // Re-arm only when linking changes; syncQuietly reads current state.
-  }, [linked]);
+    void loadBackup();
+  }, [vault, loadBackup]);
 
   async function applyCover(c: CoverChoice) {
     if (!book) return;
@@ -343,7 +282,6 @@ export default function App() {
   useEffect(() => {
     store.getVault().then(setVault).catch((e) => {
       fail(e);
-      if (WEB) setVault(null); // show why on the welcome screen
     });
   }, [fail]);
 
@@ -459,12 +397,12 @@ export default function App() {
 
   // ---- merit badges ----
   const stats = useMemo(
-    () => (indexReady ? vaultStats(index, notebooks, books, !!syncInfo?.last_sync) : null),
-    [indexReady, index, notebooks, books, syncInfo?.last_sync],
+    () => (indexReady ? vaultStats(index, notebooks, books, backupLook !== "local") : null),
+    [indexReady, index, notebooks, books, backupLook],
   );
   useEffect(() => {
     if (!stats || !earned) return;
-    // Settle first: a vault mid-load or mid-sync shouldn't award anything.
+    // Settle first: a vault mid-load shouldn't award anything.
     const t = window.setTimeout(() => {
       const fresh = BADGES.filter((b) => !earned[b.id] && b.earned(stats)).map((b) => b.id);
       if (!fresh.length) return;
@@ -523,7 +461,7 @@ export default function App() {
   }, [flush]);
 
   // Notes can change while Cairn is in the background (Claude through
-  // cairn-mcp, sync, another editor). Coming back, re-read the open note and
+  // cairn-mcp, iCloud, another editor). Coming back, re-read the open note and
   // take the newer text, unless there's typing here not yet saved.
   const textRef = useRef(text);
   textRef.current = text;
@@ -611,16 +549,6 @@ export default function App() {
     setNotebooks((cur) => ids.map((id) => cur.find((n) => n.id === id)).filter((n): n is Notebook => !!n));
     await store.setShelfOrder(ids).catch(fail);
   }
-
-  const syncLook: SyncLook = !syncInfo?.settings.enabled
-    ? "off"
-    : syncState === "syncing"
-      ? "syncing"
-      : syncState === "error"
-        ? "error"
-        : !syncInfo.last_sync
-          ? "setup"
-          : "ok";
 
   async function setBookPaper(paper: Paper) {
     if (!book) return;
@@ -759,30 +687,15 @@ export default function App() {
         if (e.payload === "all-notebooks") toggleGrid();
         if (e.payload === "notebook-mode" && viewRef.current !== "grid") toggleBookMode();
         if (e.payload === "search" && viewRef.current !== "grid" && !bookModeRef.current) setShowSearch((v) => !v);
+        if (e.payload === "check-updates") {
+          checkForUpdate().then(setUpdate, (err) => fail(`Couldn't check for updates: ${err}`));
+        }
       }).then((u) => (unlisten = u)),
     );
     return () => unlisten?.();
   }, [toggleBookMode, toggleGrid]);
 
   if (vault === undefined) return <div className="boot" />;
-
-  if (!vault && WEB) {
-    // The companion couldn't load the vault (Access, the token, GitHub).
-    return (
-      <main className="welcome">
-        <CoverDefs />
-        <CairnMark color="var(--ink)" size={72} />
-        <h1>Cairn</h1>
-        <p className="error">{error ?? "Couldn't load the vault."}</p>
-        {/Access isn't configured/.test(error ?? "") && (
-          <p className="hint">
-            The companion is deployed, but it serves no notes until Cloudflare Access protects it. Copy the <b>AUD tag</b> from the Worker's <b>Access</b> tab into <code>ACCESS_AUD</code> in your repo's <code>wrangler.toml</code>. The steps are in <a href="https://github.com/ry-ops/cairn/tree/main/companion#deploy-with-the-button" rel="noreferrer">the companion's README</a>.
-          </p>
-        )}
-        <button className="btn primary" onClick={() => location.reload()}>Try again</button>
-      </main>
-    );
-  }
 
   if (!vault) {
     return (
@@ -793,7 +706,7 @@ export default function App() {
         <p>Notes as markers you leave behind.</p>
         <button className="btn primary" onClick={pickVault}>Choose vault folder…</button>
         <p className="hint">
-          Pick any folder for your notebooks. An empty one starts you off with a First Cairn notebook; one in iCloud Drive is on your other Macs too. Turn on GitHub sync later if you want history.
+          Pick any folder for your notebooks. An empty one starts you off with a First Cairn notebook; one in iCloud Drive is on your other Macs too. Your notes stay plain Markdown files in that folder.
         </p>
         {error && <p className="error">{error}</p>}
       </main>
@@ -848,22 +761,11 @@ export default function App() {
         </SortableCovers>
         <VaultCard
           name={store.kind === "memory" ? "Preview vault" : (vault.split("/").pop() ?? vault)}
-          path={store.kind === "memory" ? "In-memory preview vault" : WEB ? `github.com/${vault}` : vault}
-          problem={syncLook === "error" ? syncError : null}
-          sync={syncLook}
-          syncLabel={
-            syncLook === "off" ? "Sync off"
-            : syncLook === "syncing" ? "Syncing…"
-            : syncLook === "error" ? "Sync error"
-            : syncLook === "setup" ? "Set up sync"
-            : `Synced ${ago(syncInfo!.last_sync!)}`
-          }
-          syncTitle={syncError ?? (syncInfo?.last_sync ? `Last synced ${new Date(syncInfo.last_sync).toLocaleString()}` : "Not synced yet")}
-          canSync={linked}
+          path={store.kind === "memory" ? "In-memory preview vault" : vault}
+          backup={backupLook}
           badges={earned ? { got: BADGES.filter((b) => earned[b.id]).length, of: BADGES.length } : null}
-          onSyncNow={() => void syncQuietly()}
-          onSyncSettings={WEB ? undefined : () => setShowSync(true)}
-          onChangeVault={WEB ? undefined : () => void pickVault()}
+          onBackup={() => setShowBackup(true)}
+          onChangeVault={() => void pickVault()}
           onBadges={() => setShowSash(true)}
         />
       </aside>
@@ -883,10 +785,10 @@ export default function App() {
                 <h2>{book.meta.title}</h2>
               </div>
               <div className="head-actions">
-                <NotebookMenu open={bookMenu} setOpen={setBookMenu} linked={!!book.meta.repo} onCover={() => setPicker(true)} onRepo={WEB ? undefined : () => setRepoBook(book)} onTrash={() => setTrashBook(book)} />
+                <NotebookMenu open={bookMenu} setOpen={setBookMenu} onCover={() => setPicker(true)} onTrash={() => setTrashBook(book)} />
                 <button className="icon-btn" onClick={() => setNewNote(true)} title="New note (⌘N)">+</button>
               </div>
-              <NotebookTools notebook={book} art={art[book.id]?.cover ?? null} papers={PAPERS} onPaper={(p) => void setBookPaper(p)} onCover={() => setPicker(true)} onRepo={() => setRepoBook(book)} />
+              <NotebookTools notebook={book} art={art[book.id]?.cover ?? null} papers={PAPERS} onPaper={(p) => void setBookPaper(p)} onCover={() => setPicker(true)} />
             </header>
             {newNote && (
               <InlineInput
@@ -1112,32 +1014,12 @@ export default function App() {
           onClose={() => setShowSearch(false)}
         />
       )}
-      {showSync && syncInfo && (
-        <SyncSheet
-          info={syncInfo}
-          onSaved={() => void loadSync()}
-          onSynced={(r) => void onSynced(r)}
-          onClose={() => setShowSync(false)}
-        />
-      )}
-      {repoBook && (
-        <RepoSheet
-          notebook={repoBook}
-          flush={flush}
-          onClose={() => setRepoBook(null)}
-          onDone={(r) => {
-            setRepoBook(null);
-            void (async () => {
-              await refreshBooks();
-              const nb = bookIdRef.current;
-              if (nb) setNotes(await store.listNotes(nb).catch(() => []));
-              if (r && (r.pushed.length || r.pulled.length)) await loadSync();
-            })();
-          }}
-        />
+      {update !== undefined && <UpdateSheet update={update} flush={flush} onClose={() => setUpdate(undefined)} />}
+      {showBackup && backup && (
+        <BackupSheet info={backup} onSaved={() => void loadBackup()} onClose={() => setShowBackup(false)} />
       )}
       {trashBook && (
-        <TrashNotebookSheet notebook={trashBook} art={art[trashBook.id]?.cover ?? null} synced={linked} onConfirm={() => void trashNotebook(trashBook)} onCancel={() => setTrashBook(null)} />
+        <TrashNotebookSheet notebook={trashBook} art={art[trashBook.id]?.cover ?? null} onConfirm={() => void trashNotebook(trashBook)} onCancel={() => setTrashBook(null)} />
       )}
       {picker && book && (
         <CoverPicker
@@ -1154,7 +1036,13 @@ export default function App() {
           onClose={() => setPicker(false)}
         />
       )}
-      {newBook && <NewNotebook onCreate={createNotebook} onCancel={() => setNewBook(false)} />}
+      {newBook && (
+        <NewNotebook
+          papers={PAPERS}
+          onCreate={createNotebook}
+          onCancel={() => setNewBook(false)}
+        />
+      )}
       {error && (
         <div className="toast" role="alert" onClick={() => setError(null)}>
           {error} <span className="hint">(click to dismiss)</span>
@@ -1191,66 +1079,3 @@ function InlineInput({ placeholder, onSubmit, onCancel }: {
   );
 }
 
-function NewNotebook({ onCreate, onCancel }: {
-  onCreate: (title: string, color: string, paper: Paper) => void;
-  onCancel: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [color, setColor] = useState("kraft");
-  const [paper, setPaper] = useState<Paper>("graph");
-  return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <form
-        className="sheet"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim()) onCreate(title.trim(), color, paper);
-        }}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
-      >
-        <h3>New notebook</h3>
-        <label>
-          <span>Title</span>
-          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Trail Log" />
-        </label>
-        <fieldset>
-          <legend>Edition color</legend>
-          <div className="swatches">
-            {EDITIONS.map((e) => (
-              <button
-                type="button"
-                key={e.name}
-                className={`swatch${e.name === color ? " on" : ""}`}
-                style={{ background: e.stock }}
-                onClick={() => setColor(e.name)}
-                title={e.label}
-                aria-label={e.label}
-                aria-pressed={e.name === color}
-              />
-            ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Paper</legend>
-          <div className="papers">
-            {PAPERS.map((p) => (
-              <button
-                type="button"
-                key={p}
-                className={`paper-chip paper-${p}${p === paper ? " on" : ""}`}
-                onClick={() => setPaper(p)}
-                aria-pressed={p === paper}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <div className="sheet-actions">
-          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={!title.trim()}>Create</button>
-        </div>
-      </form>
-    </div>
-  );
-}

@@ -124,3 +124,13 @@ The companion was a separate small page (read, search, quick capture). It's now 
 - **Built output is committed** in `companion/public`, because the Deploy button copies `companion/` alone. CI rebuilds it and fails if it differs.
 - **Left to the Mac app:** choosing a vault, sync settings, linking a notebook to its own repo.
 
+## Amendment 4 (2026-11-30): local-first, no GitHub sync, no Cloudflare
+
+Cairn keeps notes on the Mac and nowhere else. This replaces §5 ("GitHub primary"), §8's companion site, Amendments 1 to 3 and the consequences about API sync and a shared web store.
+
+- **Why:** on Nov 22, 2026 a notebook linked to a public repo synced 8 notes into it. A notes app that can publish notes by accident is the wrong default, and the sync, its sign-in and the companion were the largest and riskiest part of the code.
+- **The vault is a folder on disk.** To have it on other Macs, keep it in iCloud Drive. A vault elsewhere can keep a one-way copy in iCloud Drive/Cairn Backup (`src-tauri/src/backup.rs`, the mirror from Amendment 2's file set). iCloud placeholders are listed as before and never treated as deletions.
+- **Removed in 0.20.0:** vault sync with a GitHub repo (`sync.rs`, `createCommitOnBranch`, *Create private repo*), a notebook synced with its own repo (0.11.0) and *New notebook → From a GitHub repo* (0.19.0), the GitHub sign-in (`gh auth token` or a Keychain token), the web build and its store (`webstore.ts`), and the companion Worker (`companion/`) with its Deploy to Cloudflare button.
+- **Old data:** `repo`, `repo_branch` and `repo_path` in `notebook.yml` are dropped the next time a notebook is saved. The `sync` settings in the app's `config.json` are ignored and dropped on the next save, and the app deletes its sync state files. A token saved in the Keychain (`dev.ry-ops.cairn`) is left for the user to delete. `.conflict-` copies left by sync stay in the vault as ordinary notes.
+- **What still talks to the network:** only the in-app updater, which reads the public release's `latest.json`.
+

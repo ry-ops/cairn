@@ -1,5 +1,5 @@
+mod backup;
 pub mod search;
-mod sync;
 pub mod vault;
 
 use serde::{Deserialize, Serialize};
@@ -10,42 +10,16 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State};
 use vault::{NoteMeta, Notebook, NotebookMeta, Result, Vault, VaultError};
 
-/// App config persisted at `<app_config_dir>/config.json`.
+/// App config persisted at `<app_config_dir>/config.json`. The `sync` key
+/// from versions before 0.20.0 is ignored, and dropped on the next save.
 #[derive(Default, Serialize, Deserialize)]
 struct Config {
     vault_path: Option<PathBuf>,
-    #[serde(default)]
-    sync: SyncSettings,
     /// Copy notes to iCloud Drive/Cairn Backup (only when the vault isn't
     /// already in iCloud Drive).
     #[serde(default)]
     mirror: bool,
 }
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(default)]
-struct SyncSettings {
-    enabled: bool,
-    /// `owner/name` of the vault repo on GitHub.
-    repo: String,
-    branch: String,
-    /// "gh" (GitHub CLI login) or "keychain" (a token pasted into Cairn).
-    token_source: String,
-}
-
-impl Default for SyncSettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            repo: String::new(),
-            branch: "main".into(),
-            token_source: "gh".into(),
-        }
-    }
-}
-
-const KEYCHAIN_SERVICE: &str = "dev.ry-ops.cairn";
-const KEYCHAIN_USER: &str = "github-token";
 
 #[derive(Default)]
 struct AppState {
@@ -244,42 +218,7 @@ fn save_to_library(state: State<AppState>, notebook: String, name: String) -> Re
     with_vault(&state, |v| v.save_to_library(&notebook, &name))
 }
 
-// ---------------------------------------------------------------- sync
-
-/// Find the `gh` CLI: GUI apps get a minimal PATH, so check the usual spots.
-fn gh_path() -> Option<PathBuf> {
-    ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
-        .iter()
-        .map(PathBuf::from)
-        .find(|p| p.is_file())
-}
-
-fn token_for(settings: &SyncSettings) -> std::result::Result<String, String> {
-    if settings.token_source == "keychain" {
-        return keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
-            .and_then(|e| e.get_password())
-            .map_err(|_| {
-                "No GitHub token saved in the Keychain. Paste one in Sync settings.".to_string()
-            });
-    }
-    let gh = gh_path().ok_or("GitHub CLI (gh) not found. Install it or paste a token instead.")?;
-    let out = std::process::Command::new(gh)
-        .args(["auth", "token"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let token = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if !out.status.success() || token.is_empty() {
-        return Err("GitHub CLI isn't logged in. Run `gh auth login`, or paste a token.".into());
-    }
-    Ok(token)
-}
-
-/// Where the last-sync state for this vault lives (outside the vault).
-fn state_path(app: &AppHandle, vault: &std::path::Path) -> std::result::Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let key = sync::blob_sha(vault.display().to_string().as_bytes());
-    Ok(dir.join("sync").join(format!("{}.json", &key[..16])))
-}
+// ---------------------------------------------------------------- backup
 
 fn vault_root(state: &State<AppState>) -> std::result::Result<PathBuf, String> {
     let guard = state.vault.lock().unwrap_or_else(|e| e.into_inner());
@@ -290,377 +229,32 @@ fn vault_root(state: &State<AppState>) -> std::result::Result<PathBuf, String> {
 }
 
 #[derive(Serialize)]
-struct SyncInfo {
-    settings: SyncSettings,
+struct BackupInfo {
     mirror: bool,
-    gh_available: bool,
-    keychain_has_token: bool,
     vault_in_icloud: bool,
     icloud_available: bool,
-    last_sync: Option<String>,
 }
 
 #[tauri::command]
-fn get_sync(app: AppHandle, state: State<AppState>) -> SyncInfo {
-    let cfg = load_config(&app);
+fn get_backup(app: AppHandle, state: State<AppState>) -> BackupInfo {
     let root = vault_root(&state).ok();
-    let last_sync = root
-        .as_ref()
-        .and_then(|r| state_path(&app, r).ok())
-        .map(|p| sync::SyncState::load(&p))
-        .filter(|s| s.repo == cfg.sync.repo && s.branch == cfg.sync.branch)
-        .and_then(|s| s.at);
-    SyncInfo {
-        gh_available: gh_path().is_some(),
-        keychain_has_token: keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER)
-            .and_then(|e| e.get_password())
-            .is_ok(),
-        vault_in_icloud: root.as_deref().is_some_and(sync::in_icloud),
-        icloud_available: sync::icloud_drive().is_some(),
-        settings: cfg.sync,
-        mirror: cfg.mirror,
-        last_sync,
+    BackupInfo {
+        mirror: load_config(&app).mirror,
+        vault_in_icloud: root.as_deref().is_some_and(backup::in_icloud),
+        icloud_available: backup::icloud_drive().is_some(),
     }
 }
 
 #[tauri::command]
-fn set_sync(
-    app: AppHandle,
-    settings: SyncSettings,
-    mirror: bool,
-) -> std::result::Result<(), String> {
-    let repo = settings.repo.trim();
-    if settings.enabled && (repo.split('/').count() != 2 || repo.contains(char::is_whitespace)) {
-        return Err("Repository should look like owner/name.".into());
-    }
+fn set_backup(app: AppHandle, mirror: bool) -> std::result::Result<(), String> {
     let mut cfg = load_config(&app);
-    cfg.sync = SyncSettings {
-        repo: repo.to_string(),
-        ..settings
-    };
     cfg.mirror = mirror;
     save_config(&app, &cfg).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn set_token(token: String) -> std::result::Result<(), String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())?;
-    if token.trim().is_empty() {
-        let _ = entry.delete_credential();
-        return Ok(());
-    }
-    entry.set_password(token.trim()).map_err(|e| e.to_string())
-}
-
-#[derive(Serialize)]
-struct VaultRepo {
-    /// The repo exists and this sign-in can see it.
-    exists: bool,
-    /// The signed-in GitHub account.
-    login: String,
-}
-
-/// Does the vault repo in these (maybe unsaved) settings exist yet?
-#[tauri::command]
-async fn check_vault_repo(settings: SyncSettings) -> std::result::Result<VaultRepo, String> {
-    let repo = settings.repo.trim().to_string();
-    if !valid_repo(&repo) {
-        return Err("Repository should look like owner/name.".into());
-    }
-    let gh = sync::GitHub::new(token_for(&settings)?, repo.clone(), String::new());
-    let me = gh
-        .rest(reqwest::Method::GET, "user", None)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("GitHub didn't recognize this sign-in.")?;
-    let exists = gh
-        .rest(reqwest::Method::GET, &format!("repos/{repo}"), None)
-        .await
-        .map_err(|e| e.to_string())?
-        .is_some();
-    Ok(VaultRepo {
-        exists,
-        login: me["login"].as_str().unwrap_or_default().to_string(),
-    })
-}
-
-/// Create the vault repo: private, with a README, so it has a first commit
-/// (and branch) for sync to build on. Under the signed-in account, or under
-/// an organization the account can create repos in. Returns its branch.
-#[tauri::command]
-async fn create_vault_repo(settings: SyncSettings) -> std::result::Result<String, String> {
-    let repo = settings.repo.trim().to_string();
-    if !valid_repo(&repo) {
-        return Err("Repository should look like owner/name.".into());
-    }
-    let (owner, name) = repo.split_once('/').unwrap_or_default();
-    let gh = sync::GitHub::new(token_for(&settings)?, repo.clone(), String::new());
-    let me = gh
-        .rest(reqwest::Method::GET, "user", None)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("GitHub didn't recognize this sign-in.")?;
-    let path = if me["login"]
-        .as_str()
-        .is_some_and(|l| l.eq_ignore_ascii_case(owner))
-    {
-        "user/repos".to_string()
-    } else {
-        format!("orgs/{owner}/repos")
-    };
-    let body = serde_json::json!({
-        "name": name,
-        "private": true,
-        "auto_init": true,
-        "description": "My Cairn vault: notebooks and notes, synced from Cairn.",
-        "has_issues": false,
-        "has_projects": false,
-        "has_wiki": false,
-    });
-    let made = gh
-        .rest(reqwest::Method::POST, &path, Some(body))
-        .await
-        .map_err(|e| {
-            let e = e.to_string();
-            if e.contains("403") || e.contains("Resource not accessible") {
-                format!("This sign-in can't create repositories in {owner}. Create a private repo named {name} on GitHub (with a README), or sign in with the GitHub CLI.")
-            } else if e.contains("422") && e.contains("already exists") {
-                format!("{repo} already exists.")
-            } else {
-                e
-            }
-        })?
-        .ok_or_else(|| format!("{owner} isn't your account or an organization you belong to."))?;
-    Ok(made["default_branch"]
-        .as_str()
-        .unwrap_or("main")
-        .to_string())
-}
-
-/// Where a notebook's notes sync, when not with the vault repo.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-struct RepoLink {
-    repo: String,
-    #[serde(default)]
-    branch: String,
-    #[serde(default)]
-    path: String,
-}
-
-fn notebook_state_path(
-    app: &AppHandle,
-    vault: &std::path::Path,
-    id: &str,
-) -> std::result::Result<PathBuf, String> {
-    let p = state_path(app, vault)?;
-    let stem = p
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("vault")
-        .to_string();
-    Ok(p.with_file_name(format!("{stem}-{id}.json")))
-}
-
-/// Is `owner/name` shaped like a GitHub repo?
-fn valid_repo(r: &str) -> bool {
-    let ok = |s: &str| {
-        !s.is_empty()
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-    };
-    matches!(r.split_once('/'), Some((o, n)) if ok(o) && ok(n) && !n.contains('/'))
-}
-
-/// One notebook's notes ↔ its own repo.
-async fn sync_notebook(
-    app: &AppHandle,
-    root: &std::path::Path,
-    token: &str,
-    id: &str,
-    link: &RepoLink,
-    dry_run: bool,
-) -> std::result::Result<sync::Report, String> {
-    if !valid_repo(&link.repo) {
-        return Err(format!("“{}” isn't a repo (use owner/name)", link.repo));
-    }
-    let mut gh = sync::GitHub::new(token.to_string(), link.repo.clone(), link.branch.clone());
-    if gh.branch.is_empty() {
-        gh.branch = gh.default_branch().await.map_err(|e| e.to_string())?;
-    }
-    let scope = sync::Scope::Notebook {
-        id: id.to_string(),
-        path: sync::clean_path(&link.path),
-    };
-    let state_file = notebook_state_path(app, root, id)?;
-    match sync::sync_once(&gh, &scope, root, &state_file, dry_run).await {
-        Err(sync::SyncError::HeadMoved) => {
-            sync::sync_once(&gh, &scope, root, &state_file, dry_run).await
-        }
-        r => r,
-    }
-    .map_err(|e| e.to_string())
-}
-
-fn merge_report(into: &mut sync::Report, r: sync::Report) {
-    into.pushed.extend(r.pushed);
-    into.pulled.extend(r.pulled);
-    into.deleted_remote.extend(r.deleted_remote);
-    into.deleted_local.extend(r.deleted_local);
-    into.conflicts.extend(r.conflicts);
-    into.skipped.extend(r.skipped);
-    into.errors.extend(r.errors);
-}
-
-/// Link a notebook to its own repo (or, with `link: None`, back to the vault
-/// repo). With `dry_run`, only previews the first sync; otherwise saves the
-/// link in `notebook.yml` and syncs the notebook now.
-#[tauri::command]
-async fn link_notebook_repo(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    link: Option<RepoLink>,
-    dry_run: bool,
-) -> std::result::Result<sync::Report, String> {
-    use std::sync::atomic::Ordering;
-    let cfg = load_config(&app);
-    if !cfg.sync.enabled || cfg.sync.repo.is_empty() {
-        return Err("Set up GitHub sync first (vault card → Sync settings); notebooks use the same sign-in.".into());
-    }
-    let root = vault_root(&state)?;
-    let link = link.map(|l| RepoLink {
-        repo: l.repo.trim().to_string(),
-        branch: l.branch.trim().to_string(),
-        path: sync::clean_path(&l.path),
-    });
-    if let Some(l) = &link
-        && !valid_repo(&l.repo)
-    {
-        return Err(format!("“{}” isn't a repo (use owner/name)", l.repo));
-    }
-    if dry_run {
-        let Some(l) = &link else {
-            return Ok(sync::Report {
-                dry_run: true,
-                ..Default::default()
-            });
-        };
-        // Preview against a throwaway state, as a first link would be.
-        let token = token_for(&cfg.sync)?;
-        let tmp =
-            std::env::temp_dir().join(format!("cairn-preview-{}-{}.json", std::process::id(), id));
-        let mut gh = sync::GitHub::new(token, l.repo.clone(), l.branch.clone());
-        if gh.branch.is_empty() {
-            gh.branch = gh.default_branch().await.map_err(|e| e.to_string())?;
-        }
-        let scope = sync::Scope::Notebook {
-            id: id.clone(),
-            path: l.path.clone(),
-        };
-        let r = sync::sync_once(&gh, &scope, &root, &tmp, true)
-            .await
-            .map_err(|e| e.to_string());
-        let _ = std::fs::remove_file(tmp);
-        return r;
-    }
-    with_vault(&state, |v| {
-        let mut meta = v
-            .list_notebooks()?
-            .into_iter()
-            .find(|b| b.id == id)
-            .ok_or_else(|| vault::VaultError::NotFound(id.clone()))?
-            .meta;
-        meta.repo = link.as_ref().map(|l| l.repo.clone()).unwrap_or_default();
-        meta.repo_branch = link.as_ref().map(|l| l.branch.clone()).unwrap_or_default();
-        meta.repo_path = link.as_ref().map(|l| l.path.clone()).unwrap_or_default();
-        v.update_notebook(&id, &meta)
-    })
-    .map_err(|e| e.to_string())?;
-    if SYNCING.swap(true, Ordering::SeqCst) {
-        return Ok(sync::Report::default()); // the running sync will pick it up next round
-    }
-    let r = match &link {
-        Some(l) => match token_for(&cfg.sync) {
-            Ok(t) => sync_notebook(&app, &root, &t, &id, l, false).await,
-            Err(e) => Err(e),
-        },
-        None => Ok(sync::Report::default()),
-    };
-    SYNCING.store(false, Ordering::SeqCst);
-    r
-}
-
-static SYNCING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Sync with GitHub (or, with `dry_run`, just report what would change).
-/// The first sync with a repo should be previewed and confirmed in the UI.
-#[tauri::command]
-async fn sync_now(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    dry_run: bool,
-) -> std::result::Result<sync::Report, String> {
-    use std::sync::atomic::Ordering;
-    let cfg = load_config(&app);
-    if !cfg.sync.enabled || cfg.sync.repo.is_empty() {
-        return Err("Sync is off.".into());
-    }
-    let root = vault_root(&state)?;
-    let state_file = state_path(&app, &root)?;
-    if !dry_run && SYNCING.swap(true, Ordering::SeqCst) {
-        return Err("A sync is already running.".into());
-    }
-    let result = async {
-        let token = token_for(&cfg.sync)?;
-        let books = with_vault(&state, |v| v.list_notebooks()).map_err(|e| e.to_string())?;
-        let own_repo = books
-            .iter()
-            .filter(|b| !b.meta.repo.is_empty())
-            .map(|b| b.id.clone())
-            .collect();
-        let gh = sync::GitHub::new(
-            token.clone(),
-            cfg.sync.repo.clone(),
-            cfg.sync.branch.clone(),
-        );
-        let scope = sync::Scope::Vault { own_repo };
-        let mut rep = match sync::sync_once(&gh, &scope, &root, &state_file, dry_run).await {
-            // Someone pushed mid-sync: take one more lap.
-            Err(sync::SyncError::HeadMoved) => {
-                sync::sync_once(&gh, &scope, &root, &state_file, dry_run).await
-            }
-            r => r,
-        }
-        .map_err(|e| e.to_string())?;
-        // Then each notebook that has a repo of its own. One failing doesn't
-        // stop the others; it's reported in `errors`.
-        for b in books.iter().filter(|b| !b.meta.repo.is_empty()) {
-            let link = RepoLink {
-                repo: b.meta.repo.clone(),
-                branch: b.meta.repo_branch.clone(),
-                path: b.meta.repo_path.clone(),
-            };
-            match sync_notebook(&app, &root, &token, &b.id, &link, dry_run).await {
-                Ok(r) => merge_report(&mut rep, r),
-                Err(e) => rep.errors.push(format!("{}: {e}", b.meta.title)),
-            }
-        }
-        Ok::<_, String>(rep)
-    }
-    .await;
-    if !dry_run {
-        SYNCING.store(false, Ordering::SeqCst);
-    }
-    let rep = result?;
-    if !dry_run && cfg.mirror && !sync::in_icloud(&root) {
-        let _ = mirror_into_icloud(&root);
-    }
-    Ok(rep)
-}
-
-fn mirror_into_icloud(root: &std::path::Path) -> std::result::Result<sync::MirrorReport, String> {
-    let drive = sync::icloud_drive().ok_or("iCloud Drive isn't available on this Mac.")?;
-    sync::mirror(root, &drive.join("Cairn Backup")).map_err(|e| e.to_string())
+fn mirror_into_icloud(root: &std::path::Path) -> std::result::Result<backup::MirrorReport, String> {
+    let drive = backup::icloud_drive().ok_or("iCloud Drive isn't available on this Mac.")?;
+    backup::mirror(root, &drive.join("Cairn Backup")).map_err(|e| e.to_string())
 }
 
 /// Copy notes into iCloud Drive/Cairn Backup (one way).
@@ -668,12 +262,21 @@ fn mirror_into_icloud(root: &std::path::Path) -> std::result::Result<sync::Mirro
 fn mirror_now(
     app: AppHandle,
     state: State<AppState>,
-) -> std::result::Result<Option<sync::MirrorReport>, String> {
+) -> std::result::Result<Option<backup::MirrorReport>, String> {
     let root = vault_root(&state)?;
-    if !load_config(&app).mirror || sync::in_icloud(&root) {
+    if !load_config(&app).mirror || backup::in_icloud(&root) {
         return Ok(None);
     }
     mirror_into_icloud(&root).map(Some)
+}
+
+/// What GitHub sync (0.11.0 to 0.19.0) left on this Mac outside the vault:
+/// its per-vault state files. The token it may have saved in the Keychain
+/// (`dev.ry-ops.cairn`) is left for you to delete; see the changelog.
+fn forget_sync(app: &AppHandle) {
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = fs::remove_dir_all(dir.join("sync"));
+    }
 }
 
 /// Opaque window background for normal use (the native title bar needs it,
@@ -740,6 +343,7 @@ fn desk_mode(
 const MENU_NOTEBOOK: &str = "notebook-mode";
 const MENU_ALL_NOTEBOOKS: &str = "all-notebooks";
 const MENU_SEARCH: &str = "search";
+const MENU_UPDATES: &str = "check-updates";
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
@@ -765,6 +369,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         Some("CmdOrCtrl+K"),
     )?;
     let sep = PredefinedMenuItem::separator(app)?;
+    // Cairn → Check for Updates…, under About.
+    let updates = MenuItem::with_id(app, MENU_UPDATES, "Check for Updates…", true, None::<&str>)?;
+    if let Some(app_menu) = menu
+        .items()?
+        .into_iter()
+        .find_map(|i| i.as_submenu().cloned())
+    {
+        app_menu.insert(&updates, 1)?;
+    }
     let view = menu
         .items()?
         .into_iter()
@@ -817,6 +430,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
         .setup(|app| {
             // Reopen the last vault, if it still exists.
@@ -826,13 +441,14 @@ pub fn run() {
             {
                 *app.state::<AppState>().vault.lock().unwrap() = Some(v);
             }
+            forget_sync(&handle);
             app.set_menu(build_menu(&handle)?)?;
             create_main_window(&handle)?;
             Ok(())
         })
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if id == MENU_NOTEBOOK || id == MENU_ALL_NOTEBOOKS || id == MENU_SEARCH {
+            if [MENU_NOTEBOOK, MENU_ALL_NOTEBOOKS, MENU_SEARCH, MENU_UPDATES].contains(&id) {
                 let _ = app.emit("menu", id);
             }
         })
@@ -856,16 +472,11 @@ pub fn run() {
             list_stickers,
             read_badges,
             set_shelf_order,
-            link_notebook_repo,
-            check_vault_repo,
-            create_vault_repo,
             trash_notebook,
             write_badges,
             search,
-            get_sync,
-            set_sync,
-            set_token,
-            sync_now,
+            get_backup,
+            set_backup,
             mirror_now,
             desk_mode,
         ])

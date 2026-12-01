@@ -38,6 +38,8 @@ impl Serialize for VaultError {
 pub type Result<T> = std::result::Result<T, VaultError>;
 
 pub const PAPERS: &[&str] = &["graph", "ruled", "dot", "blank"];
+/// `notebook.yml` keys from GitHub sync, dropped on the next save.
+const RETIRED_KEYS: &[&str] = &["repo", "repo_branch", "repo_path"];
 const MAX_ART_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Contents of `notebook.yml`. Unknown keys are preserved on rewrite.
@@ -56,16 +58,6 @@ pub struct NotebookMeta {
     pub started: String,
     #[serde(default)]
     pub stickers: Vec<serde_yaml::Value>,
-    /// This notebook's notes sync with their own GitHub repo (`owner/name`)
-    /// instead of the vault repo. Empty: they sync with the vault.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub repo: String,
-    /// Branch in `repo` ("" = the repo's default branch).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub repo_branch: String,
-    /// Folder in `repo` whose top-level `*.md` files are the notes ("" = root).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub repo_path: String,
     #[serde(flatten)]
     pub extra: serde_yaml::Mapping,
 }
@@ -255,7 +247,7 @@ Type `[[` to link to another note by its title. ⌘-click a link to follow it; a
 
 ## Keep it safe
 
-Click the vault card at the foot of the shelf, then *Sync settings…*, to sync with a private GitHub repo. Type a name for a repo that doesn't exist yet, and Cairn creates it for you.
+Your notes are plain Markdown files in this folder, and they never leave your Mac unless you move them. Keep the folder in iCloud Drive to have it on your other Macs too, or click the vault card at the foot of the shelf, then *Backup…*, to keep a copy in iCloud Drive.
 ";
 
 pub struct Vault {
@@ -333,9 +325,6 @@ impl Vault {
                 paper: default_paper(),
                 started: String::new(),
                 stickers: vec![],
-                repo: String::new(),
-                repo_branch: String::new(),
-                repo_path: String::new(),
                 extra: Default::default(),
             })
         }
@@ -439,9 +428,6 @@ impl Vault {
             },
             started: today.into(),
             stickers: vec![],
-            repo: String::new(),
-            repo_branch: String::new(),
-            repo_path: String::new(),
             extra: Default::default(),
         };
         atomic_write(
@@ -457,9 +443,14 @@ impl Vault {
 
     pub fn update_notebook(&self, id: &str, meta: &NotebookMeta) -> Result<()> {
         let dir = self.notebook_dir(id)?;
+        // The repo link from GitHub sync (0.11.0 to 0.19.0) is gone: drop it.
+        let mut meta = meta.clone();
+        for key in RETIRED_KEYS {
+            meta.extra.remove(*key);
+        }
         atomic_write(
             &dir.join("notebook.yml"),
-            serde_yaml::to_string(meta)?.as_bytes(),
+            serde_yaml::to_string(&meta)?.as_bytes(),
         )
     }
 
@@ -900,6 +891,30 @@ mod tests {
         nb.meta.cover = "../../x.svg".into();
         v.update_notebook(&nb.id, &nb.meta).unwrap();
         assert!(v.read_cover(&nb.id).is_err());
+    }
+
+    #[test]
+    fn retired_repo_keys_are_dropped_on_save() {
+        let (t, v) = vault();
+        let nb = v.create_notebook("A", "", "", "2026-11-15").unwrap();
+        let yml = t.path().join("notebooks").join(&nb.id).join("notebook.yml");
+        let old = fs::read_to_string(&yml).unwrap()
+            + "repo: ry-ops/notes\nrepo_branch: main\nrepo_path: docs\nbutton: button.svg\n";
+        fs::write(&yml, old).unwrap();
+        let nb = v
+            .list_notebooks()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.id == nb.id)
+            .unwrap();
+        assert!(nb.meta.extra.contains_key("repo"), "read as unknown keys");
+        v.update_notebook(&nb.id, &nb.meta).unwrap();
+        let saved = fs::read_to_string(&yml).unwrap();
+        assert!(!saved.contains("repo"), "{saved}");
+        assert!(
+            saved.contains("button: button.svg"),
+            "other unknown keys stay"
+        );
     }
 
     #[test]

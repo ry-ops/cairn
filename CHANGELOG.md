@@ -2,6 +2,21 @@
 
 Each version on `main` is a release. The Release workflow tags `v<version>`, publishes that version's section below as the notes, and attaches macOS disk images for Apple silicon and Intel.
 
+## 0.20.0 — Local-first
+
+- **Cairn now keeps your notes on your Mac and nowhere else.** GitHub sync (for the vault, and for a notebook with its own repo), *New notebook → From a GitHub repo* and the web companion with its Deploy to Cloudflare button are gone.
+- **Keep your vault in iCloud Drive** to have it on your other Macs. A vault anywhere else can keep a one-way backup copy in iCloud Drive/Cairn Backup: vault card → **Backup…**.
+- Your notes don't change. Old `repo` settings in `notebook.yml` are dropped the next time a notebook is saved. If you pasted a GitHub token into Cairn, delete `dev.ry-ops.cairn` in Keychain Access and revoke the token on GitHub.
+
+## 0.19.0 — A notebook from a GitHub repo
+
+- **New notebook → From a GitHub repo.** Pick one of your repos (or type `owner/name`), preview the first sync, and Cairn creates the notebook already linked to it, named after the repo. Its notes sync both ways, as with ⋯ → *Sync with a repo…*.
+
+## 0.18.0 — Updates from inside the app
+
+- **Cairn now updates itself.** It checks for a new release when it opens, and from **Cairn → Check for Updates…**; *Update and Restart* installs it and reopens Cairn. Updates are signed, and Cairn only accepts ones signed with its own updater key.
+- Install this one from the disk image (earlier versions can't update themselves). After that, updates come through the app.
+
 ## 0.17.0 — The companion is the app
 
 - **The web companion is now Cairn itself, in a browser:** the same shelf, notes, editor, covers, stickers, badges and search. Edits go up to your vault repo as one signed commit a few seconds after you stop, and Cairn on your Mac picks them up on its next sync. Conflicts keep both versions, as the app does.

@@ -29,8 +29,6 @@ jobs:
         run: pnpm build
       - name: Link tests
         run: pnpm test:links
-      - name: Companion tests
-        run: node --no-warnings companion/test/companion.test.ts
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:

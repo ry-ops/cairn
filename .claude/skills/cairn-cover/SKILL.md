@@ -73,7 +73,7 @@ Contract (the validator enforces it):
 - **Pen strokes:** use `pathLength="1" stroke-dasharray="1"` on the element and animate `stroke-dashoffset` from `1` to `0`. Hide the stroke until its turn (`opacity` `0;0;1`), because round caps draw a dot even at zero length.
 - **Keep it calm:** move a few things, gently (`calcMode="spline"` with ease-out `keySplines`). Never animate the safe zones.
 
-To check motion, open the notebook in Cairn (⇧⌘F); `preview.sh` renders only the final frame.
+To check motion, open the notebook in Cairn (⇧⌘F); `preview.sh` strips the animation and renders only the final frame.
 
 ## Label plate
 

@@ -3,7 +3,7 @@
 //! The index lives in memory, never in the vault: nothing extra to sync or
 //! back up, and nothing to go stale between launches. Before each search it
 //! compares every note file's stamp (modified time, size) with what it
-//! indexed and re-reads only what changed, so edits from sync, iCloud or
+//! indexed and re-reads only what changed, so edits from iCloud or
 //! another editor are found without any hooks. A vault of a few thousand
 //! notes indexes in well under a second on first search.
 

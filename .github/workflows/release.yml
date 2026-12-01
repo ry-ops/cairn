@@ -7,6 +7,10 @@ name: Release
 # failed is built again.
 # (Two builds, not one universal one: a universal build only merges the main
 # binary, and Cairn also ships cairn-mcp.)
+# Each build also attaches a signed update archive (Cairn.app.tar.gz + .sig),
+# and tauri-action merges both into the release's latest.json, which the app's
+# updater reads. The updater key is the TAURI_SIGNING_PRIVATE_KEY secret; the
+# app only accepts updates signed with it.
 on:
   push:
     branches: [main]
@@ -65,10 +69,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - name: Build and attach (unsigned)
+      - name: Build and attach (ad-hoc signed; update archive signed with the updater key)
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.release.outputs.id }}
-          args: --target ${{ matrix.target }} --bundles dmg
+          includeUpdaterJson: true
+          # Update archives only here, where the key is: local builds don't need it.
+          args: --target ${{ matrix.target }} --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'

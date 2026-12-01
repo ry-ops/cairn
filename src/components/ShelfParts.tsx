@@ -1,6 +1,6 @@
 // The sidebars' working parts: covers you can drag into your own order, the
 // notebook's paper and cover controls, and the vault card at the foot of the
-// shelf (vault folder, sync, merit badges).
+// shelf (vault folder, backup, merit badges).
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Notebook, Paper } from "../store";
@@ -276,15 +276,13 @@ export function SortableCovers({ notebooks, art, selected, onSelect, onReorder, 
 const PAPER_LABEL: Record<Paper, string> = { graph: "Graph", ruled: "Ruled", dot: "Dot grid", blank: "Blank" };
 
 /** Paper and cover for the open notebook: two chips under its title. */
-export function NotebookTools({ notebook, art, papers, onPaper, onCover, onRepo }: {
+export function NotebookTools({ notebook, art, papers, onPaper, onCover }: {
   notebook: Notebook;
   art: string | null;
   papers: Paper[];
   onPaper: (p: Paper) => void;
   onCover: () => void;
-  onRepo: () => void;
 }) {
-  const repo = notebook.meta.repo;
   const [open, setOpen] = useState(false);
   const paper = notebook.meta.paper;
   return (
@@ -323,26 +321,15 @@ export function NotebookTools({ notebook, art, papers, onPaper, onCover, onRepo 
         </span>
         Cover
       </button>
-      {repo && (
-        <button className="tool-chip repo-chip" onClick={onRepo} title={`Notes sync with ${repo}${notebook.meta.repo_path ? `/${notebook.meta.repo_path}` : ""}`}>
-          <svg className="tool-swatch repo-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM5 12.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM3.5 5v6M12.5 7c0 3-4 2.5-8.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-          </svg>
-          <span className="repo-name">{repo.split("/")[1]}{notebook.meta.repo_path ? `/${notebook.meta.repo_path}` : ""}</span>
-        </button>
-      )}
     </div>
   );
 }
 
 /** The ⋯ menu beside New note: what you can do to the notebook itself. */
-export function NotebookMenu({ open, setOpen, linked, onCover, onRepo, onTrash }: {
+export function NotebookMenu({ open, setOpen, onCover, onTrash }: {
   open: boolean;
   setOpen: (o: boolean) => void;
-  linked: boolean;
   onCover: () => void;
-  /** Left out in the web build: linking a repo is done in the Mac app. */
-  onRepo?: () => void;
   onTrash: () => void;
 }) {
   const pick = (f: () => void) => () => {
@@ -360,7 +347,6 @@ export function NotebookMenu({ open, setOpen, linked, onCover, onRepo, onTrash }
       </button>
       <Popover open={open} onClose={() => setOpen(false)} place="below-end" className="book-pop">
         <button role="menuitem" className="pop-item" onClick={pick(onCover)}>Change cover…</button>
-        {onRepo && <button role="menuitem" className="pop-item" onClick={pick(onRepo)}>{linked ? "Repo sync…" : "Sync with a repo…"}</button>}
         <div className="pop-sep" />
         <button role="menuitem" className="pop-item danger" onClick={pick(onTrash)}>Move to Trash…</button>
       </Popover>
@@ -369,10 +355,9 @@ export function NotebookMenu({ open, setOpen, linked, onCover, onRepo, onTrash }
 }
 
 /** Confirm before a notebook goes to the trash. */
-export function TrashNotebookSheet({ notebook, art, synced, onConfirm, onCancel }: {
+export function TrashNotebookSheet({ notebook, art, onConfirm, onCancel }: {
   notebook: Notebook;
   art: string | null;
-  synced: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -387,7 +372,6 @@ export function TrashNotebookSheet({ notebook, art, synced, onConfirm, onCancel 
             The notebook and its {n} {n === 1 ? "note" : "notes"} move to the vault's <code>.trash</code> folder. To bring it back,
             move its folder from <code>.trash</code> into <code>notebooks</code> in Finder.
           </p>
-          {synced && <p className="hint">GitHub sync will remove it from the vault repository at the next sync; it stays in the repository's history.</p>}
           <div className="sheet-actions">
             <button className="btn" onClick={onCancel} autoFocus>Cancel</button>
             <button className="btn danger" onClick={onConfirm}>Move to Trash</button>
@@ -406,23 +390,24 @@ function Caret() {
   );
 }
 
-export type SyncLook = "off" | "setup" | "syncing" | "error" | "ok";
+/** Where the vault's notes are kept safe: in iCloud Drive itself, with a
+ *  backup copy there, or on this Mac only. */
+export type BackupLook = "icloud" | "backup" | "local";
 
-/** Foot of the shelf: which vault is open, whether it's synced, and badges. */
-export function VaultCard({ name, path, problem, sync, syncLabel, syncTitle, canSync, badges, onSyncNow, onSyncSettings, onChangeVault, onBadges }: {
+const BACKUP_LABEL: Record<BackupLook, string> = {
+  icloud: "In iCloud Drive",
+  backup: "Backed up to iCloud",
+  local: "On this Mac",
+};
+
+/** Foot of the shelf: which vault is open, where it's kept, and badges. */
+export function VaultCard({ name, path, backup, badges, onBackup, onChangeVault, onBadges }: {
   name: string;
   path: string;
-  /** The last sync's error, shown in the menu. */
-  problem: string | null;
-  sync: SyncLook;
-  syncLabel: string;
-  syncTitle: string;
-  canSync: boolean;
+  backup: BackupLook;
   badges: { got: number; of: number } | null;
-  onSyncNow: () => void;
-  /** Left out in the web build, where the vault is the repo it was deployed with. */
-  onSyncSettings?: () => void;
-  onChangeVault?: () => void;
+  onBackup: () => void;
+  onChangeVault: () => void;
   onBadges: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -448,15 +433,15 @@ export function VaultCard({ name, path, problem, sync, syncLabel, syncTitle, can
         </button>
       )}
       <div className="tool-anchor vault-anchor">
-        <button className={`vault-card ${sync}${open ? " on" : ""}`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={path}>
+        <button className={`vault-card ${backup}${open ? " on" : ""}`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={path}>
           <svg className="vault-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
             <path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.7A1.5 1.5 0 0 1 16 16.5H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" />
           </svg>
           <span className="vault-text">
             <span className="vault-name">{name}</span>
-            <span className="vault-sync" title={syncTitle}>
+            <span className="vault-where">
               <span className="dot" />
-              {syncLabel}
+              {BACKUP_LABEL[backup]}
             </span>
           </span>
           <Caret />
@@ -464,23 +449,13 @@ export function VaultCard({ name, path, problem, sync, syncLabel, syncTitle, can
         <Popover open={open} onClose={close} place="above-stretch" className="vault-pop">
           <div className="pop-label">Vault</div>
           <p className="pop-path" title={path}>{path}</p>
-          {problem && <p className="pop-problem">{problem}</p>}
           <div className="pop-sep" />
-          {canSync && (
-            <button role="menuitem" className="pop-item" disabled={sync === "syncing"} onClick={pick(onSyncNow)}>
-              Sync now
-            </button>
-          )}
-          {onSyncSettings && (
-            <button role="menuitem" className="pop-item" onClick={pick(onSyncSettings)}>
-              {canSync ? "Sync settings…" : "Set up GitHub sync…"}
-            </button>
-          )}
-          {onChangeVault && (
-            <button role="menuitem" className="pop-item" onClick={pick(onChangeVault)}>
-              Open another vault…
-            </button>
-          )}
+          <button role="menuitem" className="pop-item" onClick={pick(onBackup)}>
+            Backup…
+          </button>
+          <button role="menuitem" className="pop-item" onClick={pick(onChangeVault)}>
+            Open another vault…
+          </button>
         </Popover>
       </div>
     </footer>

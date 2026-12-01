@@ -350,7 +350,7 @@ def hero() -> str:
     b.append(f'<g opacity="0">{show(0.5, D - 0.6, D)}' + text(x, 150, "CAIRN", 64, INK, DISPLAY, 700, spacing=12) + "</g>")
     b.append(f'<g opacity="0">{show(1.0, D - 0.6, D)}' + text(x + 2, 186, "Notes as markers you leave behind.", 20, SOFT, UI, 500) + "</g>")
     b.append(f'<g opacity="0">{show(1.5, D - 0.6, D)}' + text(x + 2, 216, "Said KARN.", 14, MARK, UI, 600, spacing=0.4) + "</g>")
-    chips = [["Plain markdown files", "Animated covers"], ["Signed GitHub sync", "Claude can read it"]]
+    chips = [["Plain markdown files", "Animated covers"], ["Stays on your Mac", "Claude can read it"]]
     for r, row in enumerate(chips):
         cx = x
         for i, c in enumerate(row):
@@ -464,10 +464,10 @@ def shelf() -> str:
     b.append(f'<g>{anim_t("translate", [(0, (500, 260)), (1.0, (500, 200)), (1.6, (500, 186)), (3.4, (225, 186)), (3.9, (240, 220)), (5.2, (790, 112)), (6.0, (792, 116)), (8.6, (720, 170)), (9.4, (500, 260))], D)}{cur}</g>')
     # ⋯ menu
     mx, my = 700, 120
-    menu = (f'<g filter="url(#lift)"><rect x="{mx}" y="{my}" width="150" height="106" rx="10" fill="#fff"/></g>'
-            + text(mx + 14, my + 26, "Change cover…", 12.5, INK) + text(mx + 14, my + 52, "Sync with a repo…", 12.5, INK)
-            + f'<rect x="{mx + 6}" y="{my + 64}" width="138" height="30" rx="6" fill="{ACCENT}" opacity="0">{anim("opacity", [(0, 0), (6.6, 0), (6.8, 0.14), (8.4, 0.14), (8.6, 0)], D)}</rect>'
-            + text(mx + 14, my + 84, "Move to Trash…", 12.5, "#b4362a", UI, 600))
+    menu = (f'<g filter="url(#lift)"><rect x="{mx}" y="{my}" width="150" height="80" rx="10" fill="#fff"/></g>'
+            + text(mx + 14, my + 26, "Change cover…", 12.5, INK)
+            + f'<rect x="{mx + 6}" y="{my + 38}" width="138" height="30" rx="6" fill="{ACCENT}" opacity="0">{anim("opacity", [(0, 0), (6.6, 0), (6.8, 0.14), (8.4, 0.14), (8.6, 0)], D)}</rect>'
+            + text(mx + 14, my + 58, "Move to Trash…", 12.5, "#b4362a", UI, 600))
     b.append(f'<rect x="{mx + 110}" y="{my - 30}" width="30" height="22" rx="6" fill="#fff" stroke="{LINE}"/>' + text(mx + 125, my - 14, "⋯", 14, INK, UI, 700, "middle"))
     b.append(f'<g opacity="0">{show(5.6, 8.6, D, 0.2)}{menu}</g>')
     b.append(text(36, 290, "The order lives in shelf.yml. A trashed notebook moves to .trash/, ready to restore.", 12, SOFT, UI))
@@ -628,41 +628,9 @@ def stickers_badges(bs: list[dict]) -> str:
                defs=graph_paper("sg", 16))
 
 
-def sync() -> str:
-    D, H = 13.0, 420
-    b = [panel(H), caption(36, 44, "Sync that signs its commits", "GitHub through its API: no git on your Mac, every commit verified. A notebook can have a repo of its own.")]
-    mac = (f'<g filter="url(#lift)"><rect x="40" y="96" width="250" height="200" rx="12" fill="#fff"/></g>' + text(58, 124, "This Mac · vault folder", 12, SOFT, UI, 600)
-           + "".join(text(58, 152 + i * 24, s, 12.5, INK, MONO) for i, s in enumerate(["notebooks/", "  0001-trail-log/", "    ridge-loop.md", "    gear-list.md", "  0002-bench-notes/", "    notebook.yml"])))
-    gh = (f'<g filter="url(#lift)"><rect x="590" y="96" width="250" height="200" rx="12" fill="#fff"/></g>'
-          f'<circle cx="612" cy="119" r="9" fill="#24292f"/>' + text(628, 124, "you/cairn-vault", 13, INK, UI, 700) + pill(752, 108, "Private", size=10))
-    b.append(mac + gh)
-    commits = [("cairn: sync 2 files", 2.2), ("cairn: sync 1 file", 6.4)]
-    for i, (msg, t0) in enumerate(commits):
-        y = 150 + i * 44
-        row = (f'<rect x="604" y="{y}" width="222" height="36" rx="7" fill="#f6f8fa"/>' + text(616, y + 22, msg, 11.5, INK, MONO)
-               + f'<rect x="760" y="{y + 9}" width="58" height="18" rx="9" fill="#dafbe1"/>' + text(789, y + 22, "Verified", 9.5, "#1a7f37", UI, 700, "middle"))
-        b.append(f'<g opacity="0">{show(t0, D - 0.5, D)}{row}</g>')
-    arc_up = "M290 170 C 380 110, 500 110, 590 170"
-    arc_dn = "M590 230 C 500 290, 380 290, 290 230"
-    b.append(f'<path d="{arc_up}" fill="none" stroke="{MARK}" stroke-dasharray="4 6"/><path d="{arc_dn}" fill="none" stroke="{MARK}" stroke-dasharray="4 6"/>')
-    for i, (lbl, t0, path) in enumerate([("ridge-loop.md", 0.8, arc_up), ("gear-list.md", 1.1, arc_up), ("split-rock.md", 4.6, arc_dn), ("ridge-loop.md", 5.6, arc_up)]):
-        chip = pill(-46, -12, lbl, "#fff", INK, 10.5)
-        b.append(f'<g opacity="0">{anim("opacity", [(0, 0), (t0, 0), (t0 + 0.1, 1), (t0 + 1.2, 1), (t0 + 1.35, 0)], D, ease=False)}'
-                 f'<g>{chip}<animateMotion path="{path}" keyPoints="0;0;1;1" keyTimes="0;{fmt(t0 / D)};{fmt((t0 + 1.2) / D)};1" calcMode="linear" dur="{fmt(D)}s" repeatCount="indefinite"/></g></g>')
-    b.append(f'<g opacity="0">{show(5.6, 8.0, D)}{pill(372, 300, "split-rock.md came down", size=10.5)}</g>')
-    # notebook with its own repo
-    lane = (f'<g filter="url(#lift)"><rect x="40" y="322" width="800" height="70" rx="12" fill="#fff"/></g>'
-            + cover(56, 330, 34, "Docs", 5, "lake") + text(104, 352, "Field Kit docs", 13, INK, UI, 700) + text(104, 372, "⋯ → Sync with a repo…", 11.5, SOFT, UI)
-            + text(420, 352, "↔", 18, ACCENT, UI, 700, "middle")
-            + f'<circle cx="474" cy="357" r="9" fill="#24292f"/>' + text(490, 352, "you/field-kit · docs/", 13, INK, MONO) + text(490, 372, "a project's docs folder, synced as a notebook", 11.5, SOFT, UI))
-    b.append(f'<g opacity="0">{show(8.6, D - 0.5, D)}{lane}</g>')
-    b.append(f'<g opacity="0">{show(2.0, D - 0.5, D)}{pill(330, 76, "first sync: preview, then link", size=10.5)}</g>')
-    return svg(H, "".join(b), "Notes travel from the Mac to a private GitHub repo as verified commits, one comes back down, and a notebook syncs with a project's docs folder.")
-
-
 def setup() -> str:
     D, H = 13.0, 380
-    b = [panel(H), caption(36, 44, "A vault that sets itself up", "Pick an empty folder and your first notebook is waiting. Cairn can make the GitHub repo too.")]
+    b = [panel(H), caption(36, 44, "A vault that sets itself up", "Pick an empty folder and your first notebook is waiting. A copy in iCloud Drive is one checkbox away.")]
     b.append(window(36, 80, 380, 270, "Cairn"))
     b.append(f'<g opacity="1">{anim("opacity", [(0, 1), (1.8, 1), (2.1, 0), (D - 0.4, 0), (D, 1)], D)}'
              + text(226, 186, "Cairn", 26, INK, DISPLAY, 700, "middle", 4) + text(226, 210, "Notes as markers you leave behind.", 12, SOFT, UI, 400, "middle")
@@ -672,23 +640,24 @@ def setup() -> str:
              + "".join(text(166, 176 + i * 20, s, 11.5, INK, MONO) for i, s in enumerate(["This is your first", "notebook. Every page", "is a markdown file", "in your folder."]))
              + text(166, 276, "## Getting around", 12, MARK, MONO))
     b.append(f'<g opacity="0">{show(2.0, D - 0.5, D)}{first}</g>')
-    # sync sheet
+    # backup sheet
     sx = 450
-    b.append(f'<g filter="url(#lift)"><rect x="{sx}" y="80" width="394" height="270" rx="12" fill="#fff"/></g>' + text(sx + 20, 110, "SYNC", 13, INK, DISPLAY, 700, spacing=3))
-    b.append(text(sx + 20, 138, "REPOSITORY", 9.5, SOFT, DISPLAY, 700, spacing=1.6) + f'<rect x="{sx + 20}" y="146" width="354" height="32" rx="6" fill="{PAGE}" stroke="{LINE}"/>')
-    b.append(typed(sx + 32, 167, "you/cairn-vault", 13, 3.2, 4.1, D, cid="u0"))
-    b.append(f'<rect x="{sx + 286}" y="188" width="88" height="28" rx="7" fill="#fff" stroke="{LINE}"/>' + text(sx + 330, 207, "Preview", 12, INK, UI, 600, "middle"))
-    warn = (f'<rect x="{sx + 20}" y="228" width="354" height="60" rx="8" fill="#fbf1e6"/>'
-            + text(sx + 32, 250, "you/cairn-vault doesn't exist yet.", 12, INK, UI, 600) + text(sx + 32, 270, "Create it as a private repository?", 12, SOFT, UI)
-            + f'<rect x="{sx + 248}" y="298" width="126" height="30" rx="8" fill="{ACCENT}"/>' + text(sx + 311, 318, "Create private repo", 11.5, "#fff", UI, 700, "middle"))
-    b.append(f'<g opacity="0">{show(4.9, 7.6, D, 0.25)}{warn}</g>')
-    ok = (f'<rect x="{sx + 20}" y="228" width="354" height="100" rx="8" fill="#eef6ec"/>' + text(sx + 32, 252, "✓ Created you/cairn-vault (private)", 12.5, "#1a7f37", UI, 700)
-          + text(sx + 32, 276, "First sync: 2 files go up", 12, INK, UI) + text(sx + 32, 296, "notebooks/0001-first-cairn/…", 11, SOFT, MONO)
-          + f'<rect x="{sx + 264}" y="298" width="110" height="26" rx="7" fill="{INK}"/>' + text(sx + 319, 316, "Link and sync", 11.5, "#fff", UI, 700, "middle"))
-    b.append(f'<g opacity="0">{show(8.0, D - 0.5, D, 0.25)}{ok}</g>')
+    b.append(f'<g filter="url(#lift)"><rect x="{sx}" y="80" width="394" height="270" rx="12" fill="#fff"/></g>' + text(sx + 20, 110, "BACKUP", 13, INK, DISPLAY, 700, spacing=3))
+    b.append(text(sx + 20, 136, "Your notes are Markdown files in the vault folder,", 11.5, SOFT, UI) + text(sx + 20, 154, "on this Mac. Nothing leaves it unless you say so.", 11.5, SOFT, UI))
+    b.append(text(sx + 20, 186, "ICLOUD", 9.5, SOFT, DISPLAY, 700, spacing=1.6))
+    b.append(f'<rect x="{sx + 20}" y="198" width="16" height="16" rx="4" fill="#fff" stroke="{LINE}" stroke-width="1.5"/>'
+             + text(sx + 46, 211, "Keep a backup copy in iCloud Drive/Cairn Backup", 12, INK, UI))
+    tick = (f'<rect x="{sx + 20}" y="198" width="16" height="16" rx="4" fill="{ACCENT}"/>'
+            + f'<path d="M{sx + 24} {206} l3.5 3.5 l6 -7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+    b.append(f'<g opacity="0">{show(4.4, D - 0.5, D, 0.15)}{tick}</g>')
+    b.append(f'<g opacity="0">{show(4.6, D - 0.5, D, 0.25)}' + text(sx + 20, 240, "One way: changes are copied a few seconds after you save.", 11, SOFT, UI)
+             + f'<rect x="{sx + 156}" y="298" width="112" height="30" rx="8" fill="#fff" stroke="{LINE}"/>' + text(sx + 212, 318, "Back up now", 12, INK, UI, 600, "middle") + "</g>")
+    b.append(f'<rect x="{sx + 280}" y="298" width="94" height="30" rx="8" fill="{ACCENT}"/>' + text(sx + 327, 318, "Done", 12, "#fff", UI, 700, "middle"))
+    ok = (f'<rect x="{sx + 20}" y="252" width="354" height="34" rx="8" fill="#eef6ec"/>' + text(sx + 32, 274, "✓ Backed up: 3 files copied.", 12.5, "#1a7f37", UI, 700))
+    b.append(f'<g opacity="0">{show(7.4, D - 0.5, D, 0.25)}{ok}</g>')
     cur = '<path d="M0 0 L0 17 L4.5 13 L7.5 20 L10 19 L7 12 L13 12 Z" fill="#111" stroke="#fff" stroke-width="1.2"/>'
-    b.append(f'<g>{anim_t("translate", [(0, (300, 300)), (1.2, (232, 244)), (1.8, (234, 246)), (2.6, (sx + 200, 170)), (4.2, (sx + 330, 206)), (4.6, (sx + 332, 208)), (6.4, (sx + 320, 316)), (7.6, (sx + 322, 318)), (9.5, (sx + 330, 330)), (D, (300, 300))], D)}{cur}</g>')
-    return svg(H, "".join(b), "Choosing an empty folder opens a First Cairn notebook with a welcome note, and the Sync sheet creates a private vault repo.",
+    b.append(f'<g>{anim_t("translate", [(0, (300, 300)), (1.2, (232, 244)), (1.8, (234, 246)), (3.0, (sx + 120, 230)), (4.2, (sx + 28, 206)), (4.6, (sx + 30, 208)), (6.4, (sx + 210, 314)), (7.2, (sx + 212, 316)), (9.5, (sx + 320, 330)), (D, (300, 300))], D)}{cur}</g>')
+    return svg(H, "".join(b), "Choosing an empty folder opens a First Cairn notebook with a welcome note, and the Backup sheet turns on a copy in iCloud Drive.",
                defs=graph_paper("ug", 15))
 
 
@@ -726,37 +695,10 @@ def mcp() -> str:
                defs=graph_paper("mg", 16))
 
 
-def companion() -> str:
-    D, H = 13.0, 430
-    b = [panel(H), caption(36, 44, "The companion", "Read, search and jot from any browser, phone included. Your own Cloudflare account, behind Cloudflare Access.")]
-    px, py = 70, 80
-    b.append(f'<g filter="url(#lift)"><rect x="{px}" y="{py}" width="200" height="336" rx="30" fill="#1d1d1f"/></g><rect x="{px + 9}" y="{py + 9}" width="182" height="318" rx="22" fill="{PAGE}"/>')
-    b.append(f'<rect x="{px + 9}" y="{py + 9}" width="182" height="44" rx="22" fill="#efe7d8"/><rect x="{px + 9}" y="{py + 31}" width="182" height="22" fill="#efe7d8"/>')
-    b.append(text(px + 100, py + 40, "🔒 notes.example.com", 10.5, SOFT, UI, 600, "middle"))
-    b.append(text(px + 22, py + 78, "CAIRN", 12, INK, DISPLAY, 700, spacing=3))
-    for i, (t, n) in enumerate([("Trail Log", "4 notes"), ("North Shore", "3 notes"), ("Bench Notes", "7 notes")]):
-        y = py + 96 + i * 40
-        b.append(f'<rect x="{px + 20}" y="{y}" width="160" height="32" rx="7" fill="#fff" stroke="{LINE}"/>' + text(px + 30, y + 21, t, 12, INK, UI, 600) + text(px + 170, y + 21, n, 10, SOFT, UI, 400, "end"))
-    b.append(f'<rect x="{px + 20}" y="{py + 230}" width="160" height="56" rx="8" fill="#fff" stroke="{ACCENT}"/>' + text(px + 30, py + 248, "QUICK CAPTURE", 8.5, ACCENT, DISPLAY, 700, spacing=1.4))
-    b.append(typed(px + 30, py + 270, "Moose at Lutsen, 6:40", 10.5, 1.2, 2.6, D, cid="q0"))
-    b.append(f'<rect x="{px + 116}" y="{py + 294}" width="64" height="22" rx="11" fill="{INK}"/>' + text(px + 148, py + 309, "Save", 10.5, "#fff", UI, 700, "middle"))
-    b.append(f'<g opacity="0">{show(3.0, D - 0.5, D, 0.2)}<rect x="{px + 20}" y="{py + 294}" width="90" height="22" rx="11" fill="#dafbe1"/>{text(px + 65, py + 309, "✓ saved", 10.5, "#1a7f37", UI, 700, "middle")}</g>')
-    steps = [(320, "signed commit", "#24292f", "you/cairn-vault", 3.6), (520, "next sync", ACCENT, "Cairn on your Mac", 5.6)]
-    for x, lbl, col, name, t0 in steps:
-        g = (f'<path d="M{x - 30} 220 H{x}" stroke="{MARK}" stroke-width="2" stroke-dasharray="4 5"/>'
-             f'<g filter="url(#lift)"><rect x="{x}" y="176" width="170" height="90" rx="12" fill="#fff"/></g>'
-             f'<circle cx="{x + 24}" cy="204" r="9" fill="{col}"/>' + text(x + 40, 209, name, 12, INK, UI, 700) + text(x + 18, 240, lbl, 11.5, SOFT, UI))
-        b.append(f'<g opacity="0">{show(t0, D - 0.5, D)}{g}</g>')
-    b.append(f'<g opacity="0">{show(7.2, D - 0.5, D)}' + pill(560, 276, "new note in Trail Log", size=10.5) + "</g>")
-    b.append(f'<g opacity="0">{show(8.0, D - 0.5, D)}' + text(320, 330, "Access at the edge, plus a token check in every function.", 12, SOFT, UI)
-             + text(320, 350, "It reads only what has synced to your vault repo.", 12, SOFT, UI) + "</g>")
-    return svg(H, "".join(b), "On a phone, the companion lists notebooks and saves a quick capture as a signed commit that Cairn picks up on its next sync.")
-
-
 SCENES = {
     "hero": hero, "editor": editor, "paper": paper, "shelf": shelf, "covers": covers,
-    "notebook-mode": notebook_mode, "links-search": links_search, "sync": sync, "setup": setup,
-    "mcp": mcp, "companion": companion,
+    "notebook-mode": notebook_mode, "links-search": links_search, "setup": setup,
+    "mcp": mcp,
 }
 
 

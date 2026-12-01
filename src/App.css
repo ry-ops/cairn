@@ -872,27 +872,12 @@ html.desk-transparent, html.desk-transparent body { background: transparent; }
 .original .btn { align-self: flex-start; }
 .original .hint { margin: 0; }
 
-/* ---------- sync ---------- */
-@keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
-.sync-sheet { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
-.sync-sheet section { display: flex; flex-direction: column; gap: 8px; }
-.sync-sheet .hint { margin: 0; }
-.sync-grid { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
-.sync-sheet fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.sync-sheet fieldset:disabled { opacity: 0.5; }
-.token-row { display: flex; gap: 8px; }
-.token-row input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--desk-2); }
-.ok, .bad { margin-left: 6px; font-size: 10.5px; padding: 0 6px; border-radius: 999px; }
-.ok { background: #5a9a6222; color: #3c7a46; }
-.bad { background: #d4552a22; color: var(--accent); }
-.preview { background: var(--desk-2); border-radius: 6px; padding: 10px 12px; }
-.preview p { margin: 0; }
-.warn { color: var(--ink); }
-.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
-.plan ul { margin: 4px 0 4px 16px; padding: 0; list-style: disc; max-height: 160px; overflow-y: auto; }
-.plan summary { cursor: pointer; }
+/* ---------- backup ---------- */
+.backup-sheet { width: min(520px, calc(100vw - 32px)); }
+.backup-sheet section { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.backup-sheet .hint { margin: 0; }
+.bad { margin-left: 6px; font-size: 10.5px; padding: 0 6px; border-radius: 999px; background: #d4552a22; color: var(--accent); text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .sheet-actions .hint { margin-right: auto; align-self: center; }
-.sync-sheet .ok, .sync-sheet .bad { text-transform: none; letter-spacing: 0; white-space: nowrap; }
 
 .app.hand .deskbook {
   --editor-size: clamp(11px, calc(var(--page-w) * 0.036), 15px);
@@ -1253,20 +1238,6 @@ html.desk-transparent, html.desk-transparent body { background: transparent; }
   .award, .award-patch img, .award-stitch .reveal { animation: none; }
 }
 
-/* ---------- form grid (repo sheet) ---------- */
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-.form-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-soft); }
-.form-grid label.wide { grid-column: 1 / -1; }
-.form-grid input, .form-grid textarea, .form-grid select {
-  font: 13px var(--font-ui);
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 6px 8px;
-}
-@media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
-
 /* ---------- shelf: drag to reorder ---------- */
 .covers { position: relative; }
 .cover-slot { position: relative; touch-action: none; }
@@ -1436,13 +1407,9 @@ body.dragging-cover .cover:hover { transform: none; }
 .vault-icon { flex: none; color: var(--ink-soft); }
 .vault-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
 .vault-name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vault-sync { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vault-sync .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #5a9a62; }
-.vault-card.off .dot, .vault-card.setup .dot { background: var(--ink-mark); }
-.vault-card.syncing .dot { background: #d4a033; animation: pulse 1s ease-in-out infinite alternate; }
-.vault-card.error { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
-.vault-card.error .vault-sync { color: var(--accent); }
-.vault-card.error .dot { background: var(--accent); }
+.vault-where { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vault-where .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #5a9a62; }
+.vault-card.local .dot { background: var(--ink-mark); }
 .vault-card .caret { flex: none; color: var(--ink-mark); transform: rotate(180deg); }
 .vault-pop { min-width: 190px; }
 @media (max-width: 1100px) {
@@ -1480,26 +1447,7 @@ body.dragging-cover .cover:hover { transform: none; }
   .shelf-head .board-btn { width: 26px; height: 26px; }
 }
 
-/* ---------- notebook ↔ its own repo ---------- */
-.repo-chip { max-width: 100%; }
-.repo-chip .repo-icon { box-shadow: none; padding: 1px; color: var(--ink-soft); }
-.repo-name { overflow: hidden; text-overflow: ellipsis; }
-.repo-sheet { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
-.repo-sheet .hint { margin: 0 0 12px; line-height: 1.45; }
-.repo-sheet code { font-size: 12px; }
-.repo-preview {
-  margin: 14px 0 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--desk-2);
-}
-.repo-preview ul { margin: 6px 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
-.repo-preview .hint { margin: 0; font-size: 11.5px; }
-.repo-unlink { margin-right: auto; color: var(--accent); }
-.pop-problem { margin: 6px 6px 0; font-size: 11px; line-height: 1.35; color: var(--accent); overflow-wrap: anywhere; }
-
-/* A phone (the web companion): one pane at a time, the same parts.
+/* A narrow window: one pane at a time, the same parts.
    Shelf → notes → page, with ‹ to go back. */
 @media (max-width: 640px) {
   .app.phone { grid-template-columns: minmax(0, 1fr); }
@@ -1512,3 +1460,19 @@ body.dragging-cover .cover:hover { transform: none; }
 }
 .phone-back { font-size: 18px; line-height: 1; }
 .status .phone-back { font-size: 11.5px; }
+
+/* Software update (desktop). */
+.update-sheet { width: min(480px, 92vw); }
+.update-notes {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--page) 70%, var(--desk));
+  font: 12.5px/1.5 var(--font-ui, -apple-system, system-ui, sans-serif);
+  white-space: pre-wrap;
+}
+.update-progress { height: 4px; margin: 0 0 14px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.update-progress > span { display: block; height: 100%; background: var(--accent); transition: width 200ms ease; }

@@ -9,9 +9,9 @@
 
 **Cairn** is pronounced ***KARN***. It's named for the stacks of stones that mark a trail.
 
-Every page is a plain `.md` file in a folder you choose, so your notes are yours: open them in any editor, back them up anywhere, keep them forever. On top of those files, Cairn gives you a notebook worth picking up. It has kraft covers that animate as they arrive, paper you can choose, a notebook that sits on your desktop and turns its pages, stickers and merit badges, and an iA Writer-style editor at its core. Sync goes through your own private GitHub repo, as signed commits.
+Every page is a plain `.md` file in a folder you choose, so your notes are yours: open them in any editor, back them up anywhere, keep them forever. On top of those files, Cairn gives you a notebook worth picking up. It has kraft covers that animate as they arrive, paper you can choose, a notebook that sits on your desktop and turns its pages, stickers and merit badges, and an iA Writer-style editor at its core. It's local-first: your notes stay on your Mac.
 
-**Version 0.17.0** · [What's new](CHANGELOG.md) · [Download](https://github.com/ry-ops/cairn/releases/latest) · MIT
+**Version 0.20.0** · [What's new](CHANGELOG.md) · [Download](https://github.com/ry-ops/cairn/releases/latest) · MIT
 
 ## Install
 
@@ -21,6 +21,8 @@ Cairn is a Mac app, built for Apple silicon and Intel Macs.
 2. **Open the disk image** and drag **Cairn** into **Applications**.
 3. **Allow Cairn in Privacy & Security.** Open Cairn once. macOS will block it, because Cairn isn't signed by an Apple developer account yet. Then go to **System Settings → Privacy & Security**, scroll down to the message about Cairn, and click **Open Anyway**. Confirm, and Cairn opens. You only do this once.
 4. **Choose a folder for your vault.** An empty folder starts you off with a *First Cairn* notebook and a welcome note.
+
+**Updates come to you.** From 0.18.0, Cairn checks for a new release when it opens, and from **Cairn → Check for Updates…**. *Update and Restart* downloads it, checks its signature against Cairn's updater key, swaps it in and reopens. No disk image, and no Privacy & Security step again.
 
 > [!IMPORTANT]
 > **macOS will block Cairn the first time you open it.** That's expected for an app that isn't notarized by Apple yet. Allow it in **System Settings → Privacy & Security → Open Anyway**. If macOS instead says *"Cairn is damaged and can't be opened"* (versions before 0.14.2 could do that), run this once in Terminal, then open Cairn again:
@@ -52,10 +54,10 @@ Three columns, like a writing app should have: your shelf of notebooks, the note
 
 ## Your shelf
 
-<img src="docs/readme/shelf.svg" width="880" alt="A row of notebook covers. One is picked up and dragged into a new place while the others make room, then the notebook menu opens with Change cover, Sync with a repo and Move to Trash.">
+<img src="docs/readme/shelf.svg" width="880" alt="A row of notebook covers. One is picked up and dragged into a new place while the others make room, then the notebook menu opens with Change cover and Move to Trash.">
 
 - **Drag to reorder.** The others make room as you drag, and the shelf scrolls when you reach its edge. The order is saved in `shelf.yml`.
-- **The ⋯ menu** (or right-click a cover) changes the cover, links the notebook to a repo of its own, or moves it to the vault's `.trash/` folder, where you can restore it.
+- **The ⋯ menu** (or right-click a cover) changes the cover or moves it to the vault's `.trash/` folder, where you can restore it.
 - **All Notebooks** (⌘0): every cover in a grid, sorted by shelf order, number, A–Z or most recent, with a filter as you type.
 
 ## Covers worth looking at
@@ -105,29 +107,17 @@ Pocket notebooks are half about the covers, so Cairn takes them seriously.
   - the first, tenth and fiftieth note, and five notebooks;
   - ten links, and a link from one notebook into another;
   - a seven-day streak, all four seasons and ten thousand words;
-  - five stickers, an original cover, and your first sync.
+  - five stickers, an original cover, and a vault kept safe in iCloud Drive.
 
   A new one stitches itself in at the bottom of the window.
 
 ## A vault that sets itself up
 
-<img src="docs/readme/setup.svg" width="880" alt="Choosing an empty folder opens a First Cairn notebook with a welcome note. In the Sync sheet, typing you/cairn-vault and pressing Preview offers to create the repo, and Cairn creates it as a private repository.">
+<img src="docs/readme/setup.svg" width="880" alt="Choosing an empty folder opens a First Cairn notebook with a welcome note. In the Backup sheet, one checkbox keeps a copy of the notes in iCloud Drive, and Back up now copies them.">
 
 - **Pick an empty folder**, and your first notebook is waiting with a note on how everything works.
-- **No GitHub repo yet?** Type a name in Sync settings and press *Preview*. Cairn offers to create it as a **private repo** in your account, or in an organization of yours, then shows exactly what the first sync will do.
-
-## Sync that signs its commits
-
-<img src="docs/readme/sync.svg" width="880" alt="Notes travel from the Mac's vault folder to a private GitHub repo, where each sync appears as a verified commit; another note comes back down, and a notebook syncs with a project's docs folder.">
-
-- **GitHub is the sync, through its API.** No git runs on your Mac, so the vault can live anywhere, iCloud Drive included.
-- **Every commit is signed by GitHub** and shows as *Verified*.
-- **When it syncs:** on launch, a moment after you stop typing, every 5 minutes, and when the window hides.
-- **The first sync is always previewed**, and it waits for your OK.
-- **Nothing is merged silently.** When a note changed on both sides, yours is kept and theirs is saved beside it as a `.conflict` copy. A note deleted on GitHub goes to the vault's `.trash/` folder, not into thin air.
-- **What syncs:** your notes, each notebook's `notebook.yml` and cover art, the shelf order, your merit badges, your own stickers and the cover library. The web companion shows all of it, the same as the app.
-- **A notebook can have a repo of its own**, such as a project's `docs/` folder: ⋯ → *Sync with a repo…*. Each note lives in exactly one repo.
-- **iCloud Drive:** a vault in iCloud Drive is backed up and on your other Macs. A vault elsewhere can keep a backup copy there.
+- **Local-first.** Your notes are files in that folder and never leave your Mac unless you put the folder somewhere that syncs. Cairn has no account, no server and no sync service of its own.
+- **iCloud Drive, if you want it:** a vault in iCloud Drive is backed up and on your other Macs. A vault anywhere else can keep a one-way backup copy in iCloud Drive/Cairn Backup: vault card → *Backup…*.
 
 ## Claude can read it
 
@@ -150,21 +140,6 @@ claude mcp add cairn -- "$PWD/target/release/cairn-mcp"
 | `cairn_append` | Add markdown to the end of a note |
 
 It uses the same vault as the app (from Cairn's settings, `--vault <path>` or `CAIRN_VAULT`). When you come back to Cairn, the note shows what Claude added.
-
-## The companion
-
-<img src="docs/readme/companion.svg" width="880" alt="On a phone, the companion lists notebooks and saves a quick capture; it becomes a signed commit in the vault repo, and Cairn picks it up as a new note on its next sync.">
-
-`companion/` is **Cairn in a browser**: the app's own interface, built for the web, that you deploy to **your own Cloudflare account**. The same covers, notes, editor, stickers and badges, from any browser, phone included.
-
-- **One click to deploy:** the button below copies it into your GitHub account and deploys it as a Worker on your Cloudflare account, behind Cloudflare Access. Then you copy one value, the Access AUD tag, into your copy's `wrangler.toml`.
-- **Locked down:** Cloudflare Access guards it at the edge, and every API call checks the Access token too. Until Access is set up, it serves no notes at all.
-- **Edits sync like the app's:** a few seconds after you stop typing they go up as one signed commit, and Cairn on your Mac picks them up on its next sync. Conflicts keep both versions, as the app does.
-- **On a phone** it shows one pane at a time: shelf, notes, page.
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ry-ops/cairn/tree/main/companion)
-
-Every step of the form, and how to deploy by hand, are in [companion/README.md](companion/README.md).
 
 ---
 
@@ -199,10 +174,10 @@ Cairn/                         your vault: any folder
       2026-11-16-welcome.md    one note: frontmatter, then markdown
 ```
 
-- **`notebook.yml` keys:** `cover`, `color` (the title plate), `paper`, `ruling` and `stickers`, plus `repo`, `repo_path` and `repo_branch` for a notebook with its own repo.
+- **`notebook.yml` keys:** `cover`, `color` (the title plate), `paper`, `ruling` and `stickers`. Versions before 0.20.0 also wrote `repo`, `repo_path` and `repo_branch`; they're dropped the next time the notebook is saved.
   - `cover` can be `kraft-classic`, a preset, `<preset>/<colorway>`, `cover.svg` or `lib:<name>`.
 - **Note frontmatter:** `title`, `tags`, `stickers` and `paper`.
-- **Derived data stays out of the vault:** the search index and the sync state live in the app's own data folder, so there's nothing extra to sync or back up.
+- **Derived data stays out of the vault:** the search index lives in memory, so there's nothing extra in your folder to back up.
 
 ## Develop
 
@@ -225,10 +200,9 @@ src/                    React + CodeMirror 6 frontend
   store.ts              Tauri IPC, or an in-memory vault for the browser
 src-tauri/src/
   vault.rs              the vault on disk (path-safe, atomic writes, .trash)
-  sync.rs               GitHub sync: three-way plan, signed commits
+  backup.rs             the iCloud backup copy
   search.rs             SQLite FTS5 index
   bin/cairn-mcp.rs      the MCP server
-companion/              the web companion: a Cloudflare Worker
 docs/design/            the design guide: type, covers, colorways
 ```
 
