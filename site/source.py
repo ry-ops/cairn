@@ -353,7 +353,7 @@ def sample_welcome() -> str:
 
 @cache
 def papers() -> list[str]:
-    m = re.search(r'export type Paper = ((?:"\w+"\s*\|?\s*)+);', (SRC / "store.ts").read_text())
+    m = re.search(r"export type Paper = ([^;\n]+);", (SRC / "store.ts").read_text())
     need(m, "src/store.ts lost the Paper type")
     return re.findall(r'"(\w+)"', m.group(1))
 
