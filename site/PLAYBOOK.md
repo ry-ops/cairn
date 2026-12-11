@@ -1,0 +1,185 @@
+# ry-ops project site playbook
+
+How this site is built, and the bar every ry-ops project site on GitHub Pages has to clear.
+
+m0n0's site was the first benchmark. proxmox-mcp-server, fortigate-mcp-server, unifi-mcp-server
+and k3s-mcp-server each raised the bar, and each wrote its additions into its own copy of this
+file, so the copies drifted apart. This file merges all four checklists into one, adds what
+Cairn's site raised, and is the benchmark for the next site. Copy it whole into the next repo and
+add to it there; don't fork a shorter list.
+
+## How this site works
+
+- `site/build.py` writes the whole site into one folder (`_site` by default) with the Python
+  standard library and nothing else, on Python 3.11 or newer. `python3 site/build.py /tmp/site`.
+- `site/source.py` reads the repository: the README's sections, tables and steps, the changelog,
+  the version from `package.json`, release dates from git, and from the app's own source
+  (`src/`) the cover presets and their colorways, the kraft edition colors, the papers, the
+  sticker sheet, the merit badges, the sample vault, and `cairn-mcp`'s tools from
+  `src-tauri/src/bin/cairn-mcp.rs`. If something it reads moves or is renamed, the build stops
+  and names it instead of shipping a gap.
+- `site/art.py` draws the page's SVG: the hero, the shelf, notebook mode, the editor window, the
+  sticker sheet, the merit-badge sash and the social card. The covers and stickers are the app's
+  own SVG, inlined from `src/`, recolored by the same rule the app uses.
+- `site/style.css` is inlined into each page. `site/site.js` is the one deferred script:
+  theme, scenes, the pause control, the cover and paper pickers, copy buttons, the star count and
+  the share sheet. Nothing needs it to read the page.
+- `site/og.png` is the social card. It shows counts but no version, so it only changes when the
+  counts do. `python3 site/build.py --og` redraws it (with `rsvg-convert`, or librsvg directly),
+  and the tests fail when `site/og.json` no longer matches what the repository says.
+- `site/test_site.py` builds the site twice and checks it against the repository:
+  `python3 -m unittest discover -s site -p "test_*.py"`.
+- `.github/workflows/pages.yml` runs the tests and builds on pull requests (download the
+  `github-pages` artifact to look) and builds and deploys on pushes to `main`.
+- Look locally: `python3 site/build.py /tmp/site && python3 -m http.server -d /tmp/site`.
+
+## Design rules (ry-ops.dev style)
+
+- Palette: ivory, paper, clay, ink, stone, hairline rules, and one accent per project. Cairn's
+  accent is the app's own (`#d4552a`, `#f07a45` in dark), and its desk and page colors come from
+  the app's `src/App.css`. Dark mode follows the system; the header toggle overrides it and is
+  remembered.
+- Type: Schibsted Grotesk for text, Source Serif 4 for ledes and quotes, JetBrains Mono for
+  labels and code, self-hosted with `font-display: swap` and the main face preloaded. A project
+  may add its own face where the product has one (Cairn: Rock Salt, the app's hand).
+- Structure from m0n0: numbered runs (`000 / …`), 1px rules, one idea per band, alternating
+  bands.
+- Copy is first person singular. ry-ops is one person: "I", never "we", "our" or "us".
+- Family, not clone: each site keeps the ry-ops frame and draws its own world (proxmox's racks,
+  k3s's hexagon pods, Cairn's kraft notebooks on a desk).
+
+## Benchmark checklist
+
+Each new site meets every line, or says in its pull request why a line doesn't apply.
+
+**Brand**
+- [ ] The ry-ops mark, copied unchanged from ry-ops.dev (`public/logo-black.svg` in
+      fabric-forge/blog), in the header linking to https://ry-ops.dev, in the footer with
+      "ry-ops", and on the social card with "ry-ops.dev". Drawn in `currentColor`.
+- [ ] The mark is the favicon and (`ry-ops.png`, 512 px) the apple-touch icon and JSON-LD logo.
+- [ ] ry-ops is the `Organization` in JSON-LD (`url` https://ry-ops.dev, `logo`, `sameAs`
+      GitHub), and the author and publisher of the app, the source code and each page.
+- [ ] llms.txt and llms-full.txt name ry-ops and link https://ry-ops.dev.
+- [ ] Credit for upstream work (a fork's original author, a bundled font) and a trademark line
+      when the project works with someone else's product.
+
+**GitHub stars and sharing**
+- [ ] Live star count from `api.github.com/repos/OWNER/REPO`, fetched in the browser with no
+      token, cached in localStorage for an hour, in a slot whose width is reserved so nothing
+      moves when the number arrives. If the API is unreachable the count is hidden and the
+      button still works. Without JavaScript the button shows no empty slot.
+- [ ] A "Star on GitHub" button in the header, in the hero and in the share row.
+- [ ] Share links as plain intent URLs, nothing loaded until clicked: X, LinkedIn, Bluesky,
+      Hacker News, Reddit, Copy link, and the native share sheet where the browser has one.
+      No third-party scripts, widgets or trackers anywhere.
+
+**Motion and art**
+- [ ] Original SVG art inline in the page, drawn with the page's CSS variables so it follows
+      light and dark mode, telling a true story from the README (no invented features or numbers).
+- [ ] Where the README has a picture, the scene shows what that picture shows: its words, its
+      names, its numbers.
+- [ ] Where the product has its own art (covers, icons, stickers), use the product's own files,
+      inlined from the source, not a redrawing.
+- [ ] The art's default styles are its final frame: with `prefers-reduced-motion`, the pause
+      control, no JavaScript, printing, or a still render (the social card), every outcome shows.
+- [ ] A separate phone layout of every wide scene, not a scaled-down desktop one.
+- [ ] Every story band with a picture in the README gets its own animated scene.
+- [ ] Motion has a purpose, plays when its scene comes into view, and a visible "Pause motion"
+      control stops all of it and is remembered.
+
+**Answer engines (AEO)**
+- [ ] Section headings are the questions people ask; the first paragraph under each answers it.
+      Every README section maps to a question, and an unmapped one fails the build.
+- [ ] One JSON-LD `@graph` per page with `@id`s that join up: WebSite, Organization, WebPage
+      with BreadcrumbList, SoftwareApplication, SoftwareSourceCode, FAQPage and HowTo, plus
+      CollectionPage with an ItemList on reference pages.
+- [ ] Every FAQ answer, HowTo step and in-page `url` in the JSON-LD is visible on the page.
+- [ ] FAQ answers are README passages, word for word, and a test checks each one. Write the
+      questions people ask; take the answers from the docs, so the FAQ can't promise more.
+- [ ] Copy is taken from the README's own sentences wherever it states a fact.
+- [ ] `llms.txt` (short, with links), `llms-full.txt` (everything in one file) and a JSON export
+      of the reference data.
+- [ ] The WebPage names what it is about (`mentions`), which parts a voice assistant should read
+      (`speakable`) and when it changed (`dateModified`); every step-by-step section in the
+      README becomes a HowTo.
+
+**Search (SEO)**
+- [ ] Unique title and description per page, the description 160 characters or fewer, canonical
+      URL, `robots` meta, `theme-color` for light and dark, Open Graph and Twitter tags with a
+      1200x630 PNG card and its alt text.
+- [ ] `sitemap.xml` with every page and its `lastmod`, `robots.txt` pointing at it, `.nojekyll`,
+      a `404.html` marked `noindex` whose links work from any path, and a `site.webmanifest`.
+- [ ] Deep links: every section and every reference item has a stable `id`.
+
+**Security**
+- [ ] A Content-Security-Policy meta on every page: scripts only from the site plus the hash of
+      the one inline theme script, `connect-src` only `api.github.com`, no objects, no frames, no
+      forms. A test checks the hash matches the script.
+
+**Quality**
+- [ ] Generated from the repository, with a test that fails when the site and the repository
+      disagree (version, summary, FAQ, steps, counts, tools, releases, social card stamp, links,
+      anchors, links into the repository).
+- [ ] Reference pages carry the facts a reader needs to act, from the docs, and a test fails if
+      one is missing.
+- [ ] The build is reproducible: dates come from git, and a test builds twice and compares.
+- [ ] Tests for: no third-party `src`, no iframes, page weight, one inline script, first-person
+      copy, meta description length, no leftover Markdown, no placeholders.
+- [ ] Accessible: skip link, landmarks, one `h1`, every SVG labelled (`role="img"` with a title
+      and desc) or `aria-hidden`, visible focus, tables that stack on phones, nothing conveyed by
+      colour alone, text contrast of at least 4.5:1 in both themes, checked by a test.
+- [ ] Fast: no framework, CSS inlined, one small deferred script, self-hosted fonts, no external
+      requests before first paint.
+- [ ] Desktop and phone screenshots in the pull request. Where the session has no browser, say
+      so, render the art's still frames instead, and point at the `github-pages` artifact.
+- [ ] The Pages workflow runs the tests, builds on pull requests even before Pages is turned on
+      (`configure-pages` runs only when deploying), and pins every action to a commit.
+
+**Added by Cairn**
+- [ ] Each scene moves once. It plays when it comes into view, then holds its final frame;
+      nothing loops (a test fails on `repeatCount="indefinite"` or `infinite` in the CSS), and
+      every SMIL animation waits with `begin="indefinite"` until the script starts it.
+- [ ] Each moving scene has a Replay button, hidden when motion is off.
+- [ ] Where the product has variants a reader would want to try, a picker shows them with the
+      product's own data (Cairn: every printed colorway and kraft edition color, and the four
+      papers with their ruling inks).
+- [ ] No duplicate `id`s on any page, checked by a test; art drawn twice gets prefixed ids.
+- [ ] A releases page from the changelog, with dates from git and an Atom `feed.xml`.
+- [ ] A print stylesheet: the bands print as a document, motion off, no controls.
+- [ ] The test suite uses the standard library only and runs on every pull request.
+
+## What each site added
+
+**proxmox-mcp-server over m0n0**: the ry-ops mark and ry-ops.dev links, the live star count, Star
+buttons and share links; a generated reference page with its own ItemList; HowTo and
+BreadcrumbList data, `llms-full.txt` and a JSON export; light and dark mode with a remembered
+toggle; inline SVG art with a designed still frame and a site-wide pause; a pull-request build
+and a social card checked by tests.
+
+**fortigate-mcp-server**: an animated diagram for every story band with its own phone layout; a
+read-only preview on the tool map; four tool kinds on the reference page; MCP resources and
+prompts listed from the code; `speakable`, `mentions` and a web manifest; `configure-pages` only
+when deploying.
+
+**unifi-mcp-server**: a Content-Security-Policy; README sentences as copy; fork credit and a
+trademark line; a settings preview; each tool's HTTP call with a link to the vendor's docs; a
+terminal replay parsed from the repository's recorded test; view transitions between pages; a
+stdlib-only builder.
+
+**k3s-mcp-server**: FAQ answers checked word for word against the README; reference facts a
+reader needs to act; a reproducible build with dates from the last commit; its own identity
+inside the family.
+
+**Cairn** (this site, the current benchmark):
+- The first site for an app rather than an MCP server: it shows the product's own art. The
+  covers, stickers and badges are inlined from `src/`, and the cover picker recolors them with the
+  app's own rule, so every colorway on the page is one the app ships.
+- Scenes taken from the README's pictures (notebook mode, links and search, the Claude session),
+  with the same notebooks, notes and lines.
+- One-shot motion with a Replay button per scene, as the app's covers move once and hold still.
+- A paper picker that shows each paper and ruling ink and the frontmatter that sets it.
+- A releases page and an Atom feed from `CHANGELOG.md`, dated from git.
+- Merged the four diverged playbooks into this one, and added tests for duplicate ids, text
+  contrast in both themes, looping motion, labelled SVG, JSON-LD `url`s that resolve, links into
+  the repository, and a README tool table that matches the server's code.
+- A build that gives identical files on Python 3.11, 3.12 and 3.13.
