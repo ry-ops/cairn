@@ -408,6 +408,20 @@ class Site(unittest.TestCase):
         for cls in ("hero wide", "hero narrow", "shelf wide", "shelf narrow", "nbmode wide", "nbmode narrow"):
             self.assertIn(f'class="art {cls}"', self.html)
 
+    def test_one_notebook_wears_every_cover(self):
+        """The covers band is one notebook with a chip for every style Cairn ships, and one face
+        and one panel per style; only Kraft shows until the script switches it."""
+        self.assertEqual(self.html.count('class="cvone scene"'), 1)
+        styles = ["kraft"] + [p["id"] for p in S.presets()]
+        self.assertEqual(re.findall(r'data-style="([^"]+)"', self.html), styles)
+        fig = re.search(r'<figure class="cvone scene".*?</figure>', self.html, re.S).group(0)
+        self.assertEqual(re.findall(r'class="cvface" data-face="([^"]+)"', fig), styles)
+        self.assertEqual(re.findall(r'data-panel="([^"]+)"', fig), styles)
+        self.assertEqual(re.findall(r'<div class="cvface" data-face="([^"]+)"(?! hidden)', fig), ["kraft"])
+        first = S.sample_vault()[0]
+        self.assertEqual(fig.count(f'>No. {first["edition"]:04d}</text>'), len(styles), "every face is the same notebook")
+        self.assertEqual(fig.count(f'>{first["title"]}</text>'), len(styles))
+
     def test_palette_contrast(self):
         """Text colours pass WCAG AA on both backgrounds, light and dark."""
 

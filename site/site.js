@@ -51,6 +51,7 @@
       if (!e.isIntersecting) return;
       io.unobserve(e.target);
       play(e.target);
+      if (!reduce && !still()) e.target.dispatchEvent(new Event("scene:play"));
     }), { threshold: 0.3 });
     scenes.forEach(s => io.observe(s));
   }
@@ -97,29 +98,66 @@
 
   const press = (group, on) => group.forEach(b => b.setAttribute("aria-pressed", String(b === on)));
 
-  // Covers: a colorway chip recolours the printed art the way Cairn does (one case-insensitive
-  // pass that swaps each default hex), moves the plate to that colorway's edition, names the
-  // sample-vault notebook that wears it, and plays the cover's motion again.
-  d.querySelectorAll(".cvfig").forEach(fig => {
-    const tpl = fig.querySelector("template");
-    const chips = [...fig.querySelectorAll("[data-cw],[data-ed]")];
-    chips.forEach(b => b.addEventListener("click", () => {
-      const v = JSON.parse(b.dataset.cw || b.dataset.ed);
-      fig.style.setProperty("--stock", v.stock);
-      fig.style.setProperty("--ink2c", v.ink);
-      if (tpl && b.dataset.cw) {
-        const src = tpl.content.firstElementChild.innerHTML;
-        const keys = Object.keys(v.swap);
-        const rx = keys.length ? new RegExp(keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi") : null;
-        const art = fig.querySelector(".cv svg");
-        art.innerHTML = rx ? src.replace(rx, m => v.swap[m.toLowerCase()] || m) : src;
-        fig.querySelector(".cv-no").textContent = "No. " + String(v.no).padStart(4, "0");
-        fig.querySelector(".cv-title").textContent = v.title;
-        fig.querySelector(".cv").setAttribute("aria-label", `${fig.querySelector("h3").textContent} cover, ${b.textContent} colorway`);
-      }
-      press(chips, b);
+  // Covers: one notebook wears every cover. A style chip puts that cover on it; a colorway chip
+  // recolours the printed art the way Cairn does (one case-insensitive pass that swaps each default
+  // hex) and moves the plate to that colorway's edition. Either plays the cover's arrival again.
+  // The first time the notebook comes into view it tries each style on once, then holds; any
+  // press, or pausing motion, ends that early.
+  d.querySelectorAll(".cvone").forEach(fig => {
+    const styleChips = [...fig.querySelectorAll("[data-style]")];
+    const faces = [...fig.querySelectorAll("[data-face]")];
+    const panels = [...fig.querySelectorAll("[data-panel]")];
+    let tour = 0, toured = false;
+    const stop = () => { clearTimeout(tour); tour = 0; };
+    // Every panel keeps its place in one grid cell, so swapping styles never moves the page.
+    const shown = id => panels.forEach(p => {
+      const off = p.dataset.panel !== id;
+      p.hidden = false;
+      p.classList.toggle("off", off);
+      p.inert = off;
+    });
+    shown("kraft");
+    const show = id => {
+      faces.forEach(f => { f.hidden = f.dataset.face !== id; });
+      shown(id);
+      press(styleChips, styleChips.find(b => b.dataset.style === id));
       play(fig);
-    }));
+    };
+    styleChips.forEach(b => b.addEventListener("click", () => { stop(); show(b.dataset.style); }));
+    panels.forEach(panel => {
+      const face = faces.find(f => f.dataset.face === panel.dataset.panel);
+      const tpl = face.querySelector("template");
+      const chips = [...panel.querySelectorAll("[data-cw],[data-ed]")];
+      chips.forEach(b => b.addEventListener("click", () => {
+        stop();
+        const v = JSON.parse(b.dataset.cw || b.dataset.ed);
+        face.style.setProperty("--stock", v.stock);
+        face.style.setProperty("--ink2c", v.ink);
+        if (tpl && b.dataset.cw) {
+          const src = tpl.content.firstElementChild.innerHTML;
+          const keys = Object.keys(v.swap);
+          const rx = keys.length ? new RegExp(keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi") : null;
+          const art = face.querySelector(".cv svg");
+          art.innerHTML = rx ? src.replace(rx, m => v.swap[m.toLowerCase()] || m) : src;
+          const cv = face.querySelector(".cv");
+          cv.setAttribute("aria-label", cv.getAttribute("aria-label").replace(/, [^,]+ colorway$/, `, ${b.textContent} colorway`));
+        }
+        press(chips, b);
+        play(fig);
+      }));
+    });
+    // The tour: start on the first play (the scene scrolling into view), not on Replay or a press.
+    fig.addEventListener("scene:play", () => {
+      if (toured) return;
+      toured = true;
+      const ids = styleChips.map(b => b.dataset.style);
+      const next = i => {
+        if (i >= ids.length || still()) { tour = 0; return; }
+        tour = setTimeout(() => { show(ids[i]); next(i + 1); }, 4200);
+      };
+      next(1);
+    });
+    if (mo) mo.addEventListener("click", () => { if (still()) stop(); });
   });
 
   // Paper and type: the same paper, face and ruling ink a page can have.

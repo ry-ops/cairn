@@ -640,52 +640,68 @@ def shelf() -> str:
 
 
 def covers() -> str:
+    """One notebook, No. 0001 First Cairn, that wears every cover Cairn ships, as Change cover…
+    does in the app. Kraft comes first; a style chip puts another cover on it and a colorway chip
+    recolors that cover. When the band comes into view the notebook tries each style on once,
+    then holds."""
     a, rest = answer_and_rest("Covers worth looking at")
     styles = dict(S.readme_styles())
-    vault = S.sample_vault()
-    by_cover = {b["cover"]: b for b in vault}
-    figs = []
-    for k, p in enumerate(S.presets()):
-        S.need(p["label"] in styles, f"README doesn't describe the {p['label']} cover style")
-        cw = p["colorways"][0]
-        book = by_cover.get(p["id"]) or by_cover.get(f'{p["id"]}/{cw["id"]}')
-        S.need(book, f"the sample vault has no notebook with the {p['id']} cover")
-        pid = f"cv{k}"
-        artsvg = art.one_shot(art.prefix_ids(art.inner(p["svg"]), pid + "a"))
-        plate = S.edition(cw["plate"])
-        chips = []
-        for c in p["colorways"]:
-            nb = by_cover.get(p["id"] if c is cw else f'{p["id"]}/{c["id"]}')
-            pl = S.edition(c["plate"])
-            data = {
-                "swap": c["swap"], "stock": pl["stock"], "ink": pl["ink"],
-                "no": nb["edition"] if nb else book["edition"], "title": nb["title"] if nb else book["title"],
-            }  # fmt: skip
-            chips.append(
-                f'<button class="chip" type="button" aria-pressed="{str(c is cw).lower()}" data-cw="{html.escape(json.dumps(data))}">{html.escape(c["label"])}</button>'
-            )
-        figs.append(
-            f'<figure class="cvfig scene" data-scene style="--stock:{plate["stock"]};--ink2c:{plate["ink"]}">'
-            f'<div class="cvbox">{art.cover_svg(pid, no=book["edition"], title=book["title"], art=artsvg, label=p["label"] + " cover, " + cw["label"] + " colorway")}</div>'
-            f'<template><svg>{artsvg}</svg></template>'
-            f'<figcaption><h3>{html.escape(p["label"])}</h3><p>{inline(styles[p["label"]][0].upper() + styles[p["label"]][1:])}</p>'
-            f'<div class="cw" role="group" aria-label="{html.escape(p["label"])} colorways">{"".join(chips)}</div></figcaption></figure>'
-        )
+    first = S.sample_vault()[0]
+    S.need(first["edition"] == 1 and first["title"] == "First Cairn", "the sample vault no longer starts with No. 0001 First Cairn")
+    no, title = first["edition"], first["title"]
     eds = S.editions()
+    k = eds[0]
+    faces = [
+        f'<div class="cvface" data-face="kraft" style="--stock:{k["stock"]};--ink2c:{k["ink"]}">'
+        f'{art.cover_svg("kc", no=no, title=title, label=f"{title}, No. {no:04d}, in its kraft cover, with a cairn that stacks itself")}</div>'
+    ]
     kchips = "".join(
         f'<button class="chip ed" type="button" aria-pressed="{str(e["name"] == "kraft").lower()}" data-ed="{html.escape(json.dumps({"stock": e["stock"], "ink": e["ink"]}))}" style="--c:{e["stock"]}"><i></i>{html.escape(e["label"])}</button>'
         for e in eds
     )
-    k = eds[0]
-    kraft = (
-        f'<figure class="cvfig kraft scene" data-scene style="--stock:{k["stock"]};--ink2c:{k["ink"]}">'
-        f'<div class="cvbox">{art.cover_svg("kc", no=1, title="First Cairn", label="Kraft cover, No. 0001, First Cairn, with a cairn that stacks itself")}</div>'
-        f'<figcaption><h3>Kraft</h3><p>Seven edition colors, an edition number and a title plate, two staples on the spine, and a cairn that stacks itself stone by stone.</p>'
-        f'<div class="cw" role="group" aria-label="Edition colors">{kchips}</div></figcaption></figure>'
+    panels = [
+        '<div class="cvpanel" data-panel="kraft"><h3>Kraft</h3>'
+        "<p>Seven edition colors, an edition number and a title plate, two staples on the spine, and a cairn that stacks itself stone by stone.</p>"
+        f'<div class="cw" role="group" aria-label="Kraft edition colors">{kchips}</div></div>'
+    ]
+    picks = [("kraft", "Kraft")]
+    for n, p in enumerate(S.presets()):
+        S.need(p["label"] in styles, f"README doesn't describe the {p['label']} cover style")
+        cw = p["colorways"][0]
+        pid = f"cv{n}"
+        artsvg = art.one_shot(art.prefix_ids(art.inner(p["svg"]), pid + "a"))
+        plate = S.edition(cw["plate"])
+        chips = []
+        for c in p["colorways"]:
+            pl = S.edition(c["plate"])
+            data = {"swap": c["swap"], "stock": pl["stock"], "ink": pl["ink"]}
+            chips.append(
+                f'<button class="chip" type="button" aria-pressed="{str(c is cw).lower()}" data-cw="{html.escape(json.dumps(data))}">{html.escape(c["label"])}</button>'
+            )
+        face_label = f"{title} in the {p['label']} cover, {cw['label']} colorway"
+        faces.append(
+            f'<div class="cvface" data-face="{p["id"]}" hidden style="--stock:{plate["stock"]};--ink2c:{plate["ink"]}">'
+            f'{art.cover_svg(pid, no=no, title=title, art=artsvg, label=face_label)}'
+            f"<template><svg>{artsvg}</svg></template></div>"
+        )
+        panels.append(
+            f'<div class="cvpanel" data-panel="{p["id"]}" hidden><h3>{html.escape(p["label"])}</h3>'
+            f'<p>{inline(styles[p["label"]][0].upper() + styles[p["label"]][1:])}</p>'
+            f'<div class="cw" role="group" aria-label="{html.escape(p["label"])} colorways">{"".join(chips)}</div></div>'
+        )
+        picks.append((p["id"], p["label"]))
+    style_chips = "".join(
+        f'<button class="chip" type="button" aria-pressed="{str(i == 0).lower()}" data-style="{sid}">{html.escape(label)}</button>'
+        for i, (sid, label) in enumerate(picks)
     )
-    grid = f'<div class="covergrid">{kraft}{"".join(figs)}</div>'
-    note = '<p class="aside">These are the covers in Cairn\'s source, drawn here as the app draws them. Pick a colorway to see it arrive.</p>'
-    return band("Covers worth looking at", 6, f'{a}{grid}{note}<div class="more">{rest}</div>')
+    one = (
+        '<figure class="cvone scene" data-scene>'
+        f'<div class="cvbox">{"".join(faces)}</div>'
+        f'<figcaption><div class="cw styles" role="group" aria-label="Cover styles">{style_chips}</div>'
+        f'<div class="cvpanels">{"".join(panels)}</div></figcaption></figure>'
+    )
+    note = "<p class=\"aside\">One notebook trying on every cover in Cairn's source, drawn as the app draws it. It tries each style once; pick a style or a colorway to see it arrive.</p>"
+    return band("Covers worth looking at", 6, f'{a}{one}{note}<div class="more">{rest}</div>')
 
 
 def notebook_mode() -> str:
