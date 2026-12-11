@@ -140,9 +140,10 @@ Each new site meets every line, or says in its pull request why a line doesn't a
       nothing loops (a test fails on `repeatCount="indefinite"` or `infinite` in the CSS), and
       every SMIL animation waits with `begin="indefinite"` until the script starts it.
 - [ ] Each moving scene has a Replay button, hidden when motion is off.
-- [ ] Where the product has variants a reader would want to try, a picker shows them with the
-      product's own data (Cairn: every printed colorway and kraft edition color, and the four
-      papers with their ruling inks).
+- [ ] Where the product has variants a reader would want to try, one object shows them all with
+      the product's own data, and a picker switches it (Cairn: one notebook that tries on every
+      cover style once, with every printed colorway and kraft edition color one press away, and
+      the four papers with their ruling inks).
 - [ ] No duplicate `id`s on any page, checked by a test; art drawn twice gets prefixed ids.
 - [ ] A releases page from the changelog, with dates from git and an Atom `feed.xml`.
 - [ ] A print stylesheet: the bands print as a document, motion off, no controls.
