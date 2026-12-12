@@ -434,8 +434,8 @@ def footer(depth: int, url: str = SITE, text: str = TITLE) -> str:
 <div class="cols">
 <div class="me">
 <a class="by big" href="{BRAND_URL}">{art.ryops("mark")}<span>ry-ops</span></a>
-<p>I build Cairn and keep it free under the MIT license. More of my work is at <a href="{BRAND_URL}">ry-ops.dev</a>.</p>
-<p>I generate this page from Cairn's README, changelog and source on every push to <code>main</code>, so it can't drift from the app. Version {ver}.</p>
+<p>Hi, I'm Ryan, and ry-ops is the name I make things under. I build small tools for the computers and gadgets I use and share them openly, so anyone can see how they work. Cairn is a notebook app for the Mac that looks and feels like a pocket memo book, and it keeps your notes as plain files in a folder you choose. You'll find more of my work at <a href="{BRAND_URL}">ry-ops.dev</a>.</p>
+<p>This page rebuilds itself from Cairn's own instructions and code every time I make a change, so it always matches the latest version. You're looking at version {ver}. It's free for anyone to use under the MIT license.</p>
 </div>
 {col("Cairn", app)}
 {col("Project", project)}
