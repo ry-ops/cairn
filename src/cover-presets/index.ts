@@ -107,10 +107,13 @@ export function parsePreset(cover: string): { preset: Preset; colorway: Colorway
   return { preset, colorway };
 }
 
+/** A colour key matched literally: any regex metacharacter in it is escaped. */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function recolor(svg: string, swap: Record<string, string>): string {
   const keys = Object.keys(swap);
   if (!keys.length) return svg;
-  const re = new RegExp(keys.map((k) => k.replace("#", "#")).join("|"), "gi");
+  const re = new RegExp(keys.map(escapeRegExp).join("|"), "gi");
   return svg.replace(re, (m) => swap[m.toLowerCase()] ?? m);
 }
 
